@@ -3,7 +3,7 @@
 What changed in each release of EasyPDF. The release workflow puts a version's section in the
 notes of its GitHub release, so every version tagged needs one here.
 
-## Unreleased
+## 1.2.0 - 2026-12-08
 
 - AutoCAD drawings: DWG and DXF files open as pages - model space first, then each layout on
   its paper with model space through its viewports - with layers, colours, linetypes, hatches,
