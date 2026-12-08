@@ -3,6 +3,21 @@
 What changed in each release of EasyPDF. The release workflow puts a version's section in the
 notes of its GitHub release, so every version tagged needs one here.
 
+## Unreleased
+
+- AutoCAD drawings: text in SHX fonts (txt, simplex, romans, isocp and the rest) is drawn in
+  its own font, as AutoCAD draws it, and still searched and copied as text. The fonts are taken
+  from beside the drawing, from a folder named by `EASYPDF_FONTS`, or from a CAD program
+  installed on the computer; one not found is drawn in simplex.shx, or else in Arial.
+- Large AutoCAD drawings open in a little over half the time: a 38 MB DWG whose first screen
+  took 14 seconds takes under 8, and its layout page draws in little more than half the time
+  it did. The memory collector is held off while the drawing is read (where the computer has
+  the memory free), the page is drawn once instead of twice when the sidebar is open, the PDF
+  made of the drawing is no longer packed, and a viewport is given only the part of model
+  space it shows.
+- A note or title a little apart from the rest of model space is no longer left off its page;
+  only things far off (more than a quarter of the drawing's size away) are.
+
 ## 1.2.0 - 2026-12-08
 
 - AutoCAD drawings: DWG and DXF files open as pages - model space first, then each layout on

@@ -251,6 +251,12 @@ public partial class MainWindow : Window
             _trailDismissed = false;
         }
         _sections = [];
+
+        // The sidebar takes its width before the page is laid out. Laid out first, the page was
+        // drawn for the whole window and then again beside the sidebar - a few milliseconds
+        // wasted on most pages, most of a second on a large drawing.
+        SetSidebar(SettingsStore.Current.Settings.SidebarOpen, remember: false);
+        UpdateLayout();
         View.SetDocument(document, state, keepHistory: reload);
         _ = previous?.CloseAsync();
 

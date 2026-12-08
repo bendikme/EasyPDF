@@ -20,6 +20,13 @@ internal readonly record struct Affine(double A, double B, double C, double D, d
         (E * next.A) + (F * next.C) + next.E,
         (E * next.B) + (F * next.D) + next.F);
 
+    /// <summary>The transform that undoes this one. Not for a degenerate one.</summary>
+    public Affine Inverse()
+    {
+        var det = (A * D) - (B * C);
+        return new(D / det, -B / det, -C / det, A / det, ((C * F) - (D * E)) / det, ((B * E) - (A * F)) / det);
+    }
+
     public static Affine Translate(double x, double y) => new(1, 0, 0, 1, x, y);
 
     public static Affine Scale(double x, double y) => new(x, 0, 0, y, 0, 0);
@@ -107,6 +114,8 @@ internal struct Bounds
     }
 
     private void Add((double X, double Y) p) => Add(p.X, p.Y);
+
+    public readonly bool IsFinite => !IsEmpty && double.IsFinite(MinX) && double.IsFinite(MinY) && double.IsFinite(MaxX) && double.IsFinite(MaxY);
 
     public readonly double Width => IsEmpty ? 0 : MaxX - MinX;
 

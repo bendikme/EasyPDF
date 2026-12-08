@@ -1,13 +1,11 @@
 using System.Globalization;
-using System.IO.Compression;
 using System.Text;
 
 namespace EasyPDF.Cad;
 
 /// <summary>
 /// Writes a PDF: numbered objects one after the other, then the cross-reference table that says
-/// where each one starts. Streams are compressed (quickly: the file only ever lives in memory,
-/// briefly, on its way to PDFium).
+/// where each one starts. The file only ever lives in memory, for PDFium to read.
 /// </summary>
 internal sealed class PdfFile
 {
@@ -42,23 +40,20 @@ internal sealed class PdfFile
         Ascii("\nendobj\n");
     }
 
-    /// <summary>A stream object: <paramref name="dictionary"/> holds what goes before /Length (without the brackets).</summary>
+    /// <summary>
+    /// A stream object: <paramref name="dictionary"/> holds what goes before /Length (without the
+    /// brackets). The data is stored as it is. PDFium unpacks a form's stream every time the form
+    /// is drawn - a block used a hundred times, a hundred times - so packed streams made a large
+    /// drawing's pages a sixth slower to read, besides the time the packing took.
+    /// </summary>
     public void Stream(int number, string dictionary, ReadOnlySpan<byte> data)
     {
-        var compressed = Compress(data);
         Begin(number);
         Ascii("<< ");
         Ascii(dictionary);
-        Ascii($" /Filter /FlateDecode /Length {compressed.Length} >>\nstream\n");
-        _out.Write(compressed);
+        Ascii($" /Length {data.Length} >>\nstream\n");
+        _out.Write(data);
         Ascii("\nendstream\nendobj\n");
-    }
-
-    private static byte[] Compress(ReadOnlySpan<byte> data)
-    {
-        using var buffer = new MemoryStream(Math.Max(64, data.Length / 4));
-        using (var z = new ZLibStream(buffer, CompressionLevel.Fastest, leaveOpen: true)) z.Write(data);
-        return buffer.ToArray();
     }
 
     public byte[] Finish(int root, int info)

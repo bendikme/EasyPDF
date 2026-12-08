@@ -39,7 +39,32 @@ internal sealed class Content
     /// <summary>The box of what was drawn since <see cref="StartPiece"/>: one entity's, for the extents of a drawing.</summary>
     public Bounds Piece => _piece;
 
-    public void StartPiece() => _piece = Bounds.Empty;
+    public void StartPiece()
+    {
+        _piece = Bounds.Empty;
+        _reach = Bounds.Empty;
+    }
+
+    private Bounds _reach = Bounds.Empty;
+
+    /// <summary>
+    /// The box of all that was drawn since <see cref="StartPiece"/>, a form's strays included:
+    /// where the piece can be seen at all, for leaving it out of a view it is not in.
+    /// </summary>
+    public Bounds Reach => _reach;
+
+    /// <summary>
+    /// The weight of the forms drawn so far: the bytes PDFium reads, beside this stream's own,
+    /// every time this stream is drawn - a form is read anew at each place it is used.
+    /// </summary>
+    public long Nested { get; private set; }
+
+    /// <summary>Counts the rectangle as drawn on, though nothing is: a viewport that shows nothing still takes its place on the sheet.</summary>
+    public void Cover(double x0, double y0, double x1, double y1)
+    {
+        Grow(x0, y0);
+        Grow(x1, y1);
+    }
 
     /// <summary>Inside a clip: what is drawn reaches no further than the clip, whose own points counted.</summary>
     private bool _clipped;
@@ -49,6 +74,7 @@ internal sealed class Content
         if (_clipped) return;
         _bounds.Add(x, y);
         _piece.Add(x, y);
+        _reach.Add(x, y);
     }
 
     private void Grow(Bounds box, Affine m)
@@ -56,6 +82,7 @@ internal sealed class Content
         if (_clipped) return;
         _bounds.Add(box, m);
         _piece.Add(box, m);
+        _reach.Add(box, m);
     }
 
     public bool IsEmpty => _length == 0;
@@ -74,9 +101,28 @@ internal sealed class Content
     {
         width = width > 0 && double.IsFinite(width) ? width : 0;
         if (width > MaxLineWidth) MaxLineWidth = width;
-        if (_path == PathKind.Stroke && _stroke == color && _width == width && SameDash(dash) && _segments < MaxSegmentsPerPath) return;
+        var same = _path == PathKind.Stroke && _stroke == color && _width == width && SameDash(dash);
+        var number = _strokePath + 1;
+        if (_retold is not null)
+        {
+            // Told again: the lines go into the path they went into the first time.
+            if (_retoldAt < _retoldEnd) number = _retold[_retoldAt++];
+            else RetoldAmiss = true;
+            same = same && number == _strokePath;
+        }
+        else
+        {
+            same = same && _segments < MaxSegmentsPerPath;
+        }
+        if (same)
+        {
+            StrokePaths?.Add(_strokePath);
+            return;
+        }
 
         EndPath();
+        _strokePath = number;
+        StrokePaths?.Add(number);
         if (_stroke != color)
         {
             Color(color);
@@ -108,6 +154,39 @@ internal sealed class Content
         _segments = 0;
         _lastX = _lastY = double.NaN;
     }
+
+    /// <summary>The number of the stroked path last begun: they count up from one.</summary>
+    private int _strokePath;
+
+    /// <summary>
+    /// When set, the number of the path each <see cref="BeginStroke"/> put its lines into is
+    /// added here, call by call: what <see cref="Retell"/> needs to draw part of this again.
+    /// </summary>
+    public List<int>? StrokePaths { get; init; }
+
+    private List<int>? _retold;
+    private int _retoldAt, _retoldEnd;
+
+    /// <summary>
+    /// Has the calls of <see cref="BeginStroke"/> that follow put their lines into the paths
+    /// numbered <paramref name="paths"/>[<paramref name="start"/>..] - as the same calls did when
+    /// they were first made, among others now left out. Lines stroked in one path cover where
+    /// they cross once, in two paths twice: only with every line in the path it was in does part
+    /// of a drawing, drawn again, come out the same to the pixel.
+    /// </summary>
+    public void Retell(List<int> paths, int start, int count)
+    {
+        if (_retold is not null && _retoldAt != _retoldEnd) RetoldAmiss = true;
+        _retold = paths;
+        _retoldAt = start;
+        _retoldEnd = start + count;
+    }
+
+    /// <summary>Whether a retelling made more calls, or fewer, than were made the first time: it cannot be trusted.</summary>
+    public bool RetoldAmiss { get; private set; }
+
+    /// <summary>Whether the last retelling made as many calls as the first telling.</summary>
+    public bool RetoldWhole => _retold is null || _retoldAt == _retoldEnd;
 
     private bool SameDash(double[]? dash) =>
         ReferenceEquals(dash, _dash) || (dash is not null && _dash is not null && dash.AsSpan().SequenceEqual(_dash));
@@ -180,7 +259,14 @@ internal sealed class Content
     public void MoveTo(double x, double y)
     {
         var (px, py) = Local.Apply(x, y);
-        if (px == _lastX && py == _lastY && _segments > 0) return;
+        if (px == _lastX && py == _lastY && _segments > 0)
+        {
+            // Nothing to write, the path is already there - but the point is still this piece's:
+            // a line that starts where the one before it ended would otherwise be only its end.
+            Grow(px, py);
+            return;
+        }
+
         Point(px, py);
         Write(" m\n");
         _lastX = px;
@@ -305,10 +391,71 @@ internal sealed class Content
     }
 
     /// <summary>
-    /// Draws form <paramref name="name"/> (whose own box is <paramref name="box"/>) placed by
-    /// <paramref name="matrix"/>; <paramref name="core"/> is what it counts as for the piece.
+    /// Text that is not painted (render mode 3), only there to be searched, selected and copied:
+    /// each character stretched (Tz) by its <paramref name="scale"/>, so it lies over a glyph drawn
+    /// some other way and the characters still touch - a gap between them would be read as a space.
     /// </summary>
-    public void Form(string name, Bounds box, Affine matrix, Bounds core)
+    public void InvisibleText(string font, ReadOnlySpan<byte> encoded, ReadOnlySpan<double> scale, Affine matrix, double advance)
+    {
+        if (encoded.IsEmpty) return;
+        var m = matrix.Then(Local);
+        if (m.IsDegenerate) return;
+        EndPath();
+        Write("BT /");
+        Write(font);
+        Write(" 1 Tf 3 Tr ");
+        Matrix(m);
+        Write(" Tm");
+        var current = 100.0;
+        var open = false;
+        for (var i = 0; i < encoded.Length; i++)
+        {
+            var tz = Math.Round(Math.Clamp(i < scale.Length ? scale[i] : 1, 0.01, 100) * 100, 2);
+            if (tz != current || !open)
+            {
+                if (open) Write(") Tj");
+                if (tz != current)
+                {
+                    Write(" ");
+                    Number(tz, 2);
+                    Write(" Tz");
+                    current = tz;
+                }
+                Write(" (");
+                open = true;
+            }
+            var b = encoded[i];
+            switch (b)
+            {
+                case (byte)'(':
+                case (byte)')':
+                case (byte)'\\':
+                    Byte((byte)'\\');
+                    Byte(b);
+                    break;
+                case (byte)'\r':
+                    Write("\\r");
+                    break;
+                case (byte)'\n':
+                    Write("\\n");
+                    break;
+                default:
+                    Byte(b);
+                    break;
+            }
+        }
+        Write(") Tj 0 Tr");
+        if (current != 100) Write(" 100 Tz");
+        Write(" ET\n");
+        Grow(new Bounds { MinX = 0, MinY = -0.25, MaxX = Math.Max(advance, 0.01), MaxY = 1, IsEmpty = false }, m);
+    }
+
+    /// <summary>
+    /// Draws form <paramref name="name"/> (whose own box is <paramref name="box"/>) placed by
+    /// <paramref name="matrix"/>; <paramref name="core"/> is what it counts as for the piece,
+    /// and <paramref name="weight"/> the bytes reading it takes (see <see cref="Nested"/>).
+    /// </summary>
+    public void Form(string name, Bounds box, Affine matrix, Bounds core, long weight)
     {
         var m = matrix.Then(Local);
         if (m.IsDegenerate || box.IsEmpty) return;
@@ -320,10 +467,12 @@ internal sealed class Content
         Write(" Do Q\n");
         _bounds.Add(box, m);
         _piece.Add(core.IsEmpty ? box : core, m);
+        _reach.Add(box, m);
+        Nested += weight;
     }
 
     /// <summary>Draws form <paramref name="name"/> only inside the rectangle, as a viewport shows model space.</summary>
-    public void ClippedForm(string name, Bounds box, Affine matrix, double x0, double y0, double x1, double y1)
+    public void ClippedForm(string name, Bounds box, Affine matrix, double x0, double y0, double x1, double y1, long weight)
     {
         var m = matrix.Then(Local);
         if (m.IsDegenerate || box.IsEmpty) return;
@@ -341,6 +490,7 @@ internal sealed class Content
         Write(" Do Q\n");
         Grow(x0, y0);
         Grow(x1, y1);
+        Nested += weight;
     }
 
     /// <summary>Operators written as they are, for what draws nothing (no box to grow).</summary>
@@ -423,6 +573,22 @@ internal sealed class Content
 
         Ensure(32);
         var span = _buffer.AsSpan(_length);
+
+        // The quick way, for nearly every number: its digits are those of the number times
+        // 10^decimals, rounded. Where that product lies too near a half for its own rounding
+        // error (under 1e-7 below 1e9) to leave the choice certain, the exact way decides.
+        var scaled = Math.Abs(value) * Pow10[decimals];
+        if (scaled < 1e9 || decimals == 0)
+        {
+            var whole = Math.Floor(scaled);
+            var rest = scaled - whole;
+            if (Math.Abs(rest - 0.5) > 1e-6)
+            {
+                _length += Digits(span, (long)whole + (rest > 0.5 ? 1 : 0), decimals, value < 0);
+                return;
+            }
+        }
+
         if (!value.TryFormat(span, out var written, Formats[decimals], CultureInfo.InvariantCulture))
         {
             Byte((byte)'0');
@@ -436,6 +602,40 @@ internal sealed class Content
         if (written == 2 && span[0] == (byte)'-' && span[1] == (byte)'0') { span[0] = (byte)'0'; written = 1; }
         if (written == 0) { span[0] = (byte)'0'; written = 1; }
         _length += written;
+    }
+
+    private static readonly double[] Pow10 = [1, 10, 100, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9];
+
+    /// <summary>Writes <paramref name="n"/> / 10^<paramref name="decimals"/> as <see cref="Number"/> writes it; returns the length.</summary>
+    private static int Digits(Span<byte> span, long n, int decimals, bool negative)
+    {
+        if (n == 0)
+        {
+            span[0] = (byte)'0';
+            return 1;
+        }
+
+        // The digits, last one first; a number below one gets its zeros up to the point.
+        Span<byte> digits = stackalloc byte[24];
+        var count = 0;
+        while (n > 0)
+        {
+            digits[count++] = (byte)('0' + (int)(n % 10));
+            n /= 10;
+        }
+        while (count <= decimals) digits[count++] = (byte)'0';
+        var dropped = 0;
+        while (dropped < decimals && digits[dropped] == (byte)'0') dropped++;
+
+        var at = 0;
+        if (negative) span[at++] = (byte)'-';
+        for (var i = count - 1; i >= decimals; i--) span[at++] = digits[i];
+        if (dropped < decimals)
+        {
+            span[at++] = (byte)'.';
+            for (var i = decimals - 1; i >= dropped; i--) span[at++] = digits[i];
+        }
+        return at;
     }
 
     private void Write(string ascii)

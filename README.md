@@ -95,14 +95,28 @@ follows every kind of link a PDF can hold.
   labels are the layouts' names. Layers switched off or frozen, ByLayer and ByBlock colours,
   linetypes, polyline widths, hatches (solid and patterned), splines, dimensions,
   leaders, blocks and their attributes are drawn as AutoCAD plots them on white paper; white and
-  pale colours are darkened so they show. Text stays text, so it can be searched, selected and
-  copied. Things far from the rest of model space (a block inserted a kilometre off by mistake)
-  are left off its page, as long as they are few. The drawing is read with ACadSharp and made
-  into a PDF in memory, on the thread that opens files, which PDFium then shows as any other: a
-  large drawing (40 MB of DWG) takes several seconds to open and a second or two to draw. Every
-  font is drawn as Arial (SHX fonts included), and images, wipeouts, 3D solids and proxy objects
-  are not drawn. Nothing of it is loaded until a file turns out not to be a PDF, so opening a PDF
-  costs what it always did.
+  pale colours are darkened so they show. Text in an SHX font (txt, simplex, romans, isocp and
+  the rest) is stroked in that font, as AutoCAD draws it, and aligned and wrapped by its widths;
+  MText's font changes are followed. SHX fonts are not part of a drawing, and Autodesk's may not
+  be given away with EasyPDF: they are looked for beside the drawing (and in its `Fonts`
+  folder), in the folders `EASYPDF_FONTS` names (separated by `;`), and in the `Fonts` folders
+  of CAD programs installed on the computer (AutoCAD, DWG TrueView, BricsCAD, GstarCAD and
+  others). A font not found is drawn in simplex.shx, as AutoCAD does, or else in Arial, which
+  TrueType fonts are drawn in too. Whatever the font, text can be searched, selected and copied
+  (under SHX glyphs it lies invisibly, each character over its glyph). Things far from the rest
+  of model space (a block inserted a kilometre off by mistake) are left off its page, as long as
+  they are few. The drawing is read with ACadSharp and made into a PDF in memory, on the thread
+  that opens files, which PDFium then shows as any other: a large drawing (40 MB of DWG) takes
+  about five seconds to open and a second or so to draw a page. Three things keep it to that.
+  Reading a drawing makes about a hundred times its size in small objects, and the collector
+  looking through them over and over was most of the time it took: where the computer has the
+  memory free (some 170 times the file's size for a DWG, 28 times for a DXF, and no more than
+  three fifths of what is free) the collector is held off until the PDF is made, and then run
+  once. PDFium reads a block anew wherever it is drawn, so the PDF's streams are left unpacked,
+  and a viewport is given a copy of model space - and of the large blocks in it - without
+  what lies outside its window, where that leaves out a good part. Big fonts (SHX for Asian
+  scripts), images, wipeouts, 3D solids and proxy objects are not drawn. Nothing of it is
+  loaded until a file turns out not to be a PDF, so opening a PDF costs what it always did.
 - **Outline and pages.** The sidebar shows the document's outline, or thumbnails of its pages
   that follow the page being read; compact rows fit half as many again into it. The scroll bar
   has a lane of its own, so it never covers the selected row.
@@ -200,9 +214,13 @@ first tiles and links, and follow memory as its pages are read. `--prc <file.pdf
 exactly, draws the first from its first view and times frames of it; `--model-cost <file.pdf>`
 times what finding 3D annotations adds to reading each page's links. `--drawing <file.dwg|dxf>...
 [--out folder] [--px 2000]` times reading and converting AutoCAD drawings (per kind of entity),
-writes the PDF made of each and renders its pages to PNG; drawings themselves are checked with
-DXF files written by ACadSharp (pages, text, bookmarks, crop, the PDF path never loading the
-drawing reader). Nothing reaches
+writes the PDF made of each, says which SHX fonts it found and renders its pages to PNG
+(`--drawing --font-sample out.dxf` writes a line of text in each common SHX font installed, to
+look at); drawings themselves are checked with DXF files written by ACadSharp (pages, text,
+bookmarks, crop, the PDF path never loading the drawing reader), SHX fonts with a small one
+the checks write, which uses every command of a shape description, and what makes a large
+drawing quick with a sheet of viewports onto eighty thousand lines, which must draw the same
+pixels as with the whole of model space behind each viewport. Nothing reaches
 the shell, the user's settings or a running EasyPDF - the last check makes sure of it.
 
 `tests\tools` turns the screenshot tool's output into PNGs (`--screenshot <folder> [large.pdf]`, then

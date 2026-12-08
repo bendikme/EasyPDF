@@ -7,12 +7,14 @@ using EasyPDF.Pdf;
 /// <summary>
 /// --drawing file.dwg [...] [--out folder] [--px 2000]: turns each drawing into a PDF, timing the
 /// reading and the writing, saves the PDF, then opens the drawing as the app does and renders
-/// every page to a PNG, timing that too.
+/// every page to a PNG, timing that too. --font-sample out.dxf writes a drawing with a line of
+/// text in each of the common SHX fonts installed here, to look at.
 /// </summary>
 public static class DrawingTool
 {
     public static int Run(string[] args)
     {
+        if (Value(args, "--font-sample") is { } sample) return FontSample(sample);
         var outDir = Value(args, "--out") ?? Path.Combine(Program.Temp, "drawings");
         var px = int.TryParse(Value(args, "--px"), out var p) ? p : 2000;
         Directory.CreateDirectory(outDir);
@@ -30,7 +32,8 @@ public static class DrawingTool
             var sw = Stopwatch.StartNew();
             var profile = new Dictionary<string, (long Count, long Bytes, long Ticks)>();
             DrawingRenderer.Profile = profile;
-            var drawing = DrawingConverter.Convert(data, name);
+            var drawing = DrawingConverter.Convert(data, name, Path.GetDirectoryName(Path.GetFullPath(file)));
+            foreach (var (font, found) in drawing.Fonts) Console.WriteLine($"    font {font}: {found ?? "not found"}");
             DrawingRenderer.Profile = null;
             foreach (var (type, (count, bytes, ticks)) in profile.OrderByDescending(kv => kv.Value.Ticks).Take(14))
                 Console.WriteLine($"    {type,-22} {count,9} drawn {bytes / 1e6,9:0.00} MB {ticks * 1000.0 / Stopwatch.Frequency,9:0} ms");
@@ -66,6 +69,47 @@ public static class DrawingTool
             }
             Program.Await(document.CloseAsync());
         }
+        return 0;
+    }
+
+    private static int FontSample(string path)
+    {
+        string[] common = ["txt", "simplex", "romans", "romanc", "isocp", "iso", "monotxt", "italic", "complex", "gdt", "gothice", "scripts", "txt1"];
+        var fonts = FontResolver.FontFolders().Where(Directory.Exists)
+            .SelectMany(f => Directory.EnumerateFiles(f, "*.shx"))
+            .DistinctBy(f => Path.GetFileName(f).ToLowerInvariant())
+            .Where(f => common.Contains(Path.GetFileNameWithoutExtension(f).ToLowerInvariant()))
+            .OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList();
+
+        var doc = new ACadSharp.CadDocument();
+        var y = 0.0;
+        ACadSharp.Tables.TextStyle? first = null;
+        foreach (var file in fonts)
+        {
+            var name = Path.GetFileNameWithoutExtension(file);
+            var style = new ACadSharp.Tables.TextStyle(name) { Filename = Path.GetFileName(file) };
+            doc.TextStyles.Add(style);
+            first ??= style;
+            doc.ModelSpace.Entities.Add(new ACadSharp.Entities.TextEntity
+            {
+                Value = $"{name}: ABC xyz 0123 %%c25 45%%d %%p0.1 ÆØÅ æøå (Hg)",
+                Height = 5,
+                Style = style,
+                InsertPoint = new CSMath.XYZ(0, y, 0),
+            });
+            doc.ModelSpace.Entities.Add(new ACadSharp.Entities.Line(new CSMath.XYZ(0, y, 0), new CSMath.XYZ(200, y, 0)) { Color = new ACadSharp.Color(8) });
+            y -= 10;
+        }
+        doc.ModelSpace.Entities.Add(new ACadSharp.Entities.MText
+        {
+            Value = @"MText in {\Fromans.shx;romans} and {\Fiso.shx|c0;iso} and {\fArial|b0|i0;Arial}, wrapped in a box fifty wide",
+            Height = 4,
+            InsertPoint = new CSMath.XYZ(0, y - 5, 0),
+            RectangleWidth = 50,
+            Style = first ?? doc.TextStyles["Standard"],
+        });
+        using (var stream = File.Create(path)) ACadSharp.IO.DxfWriter.Write(stream, doc, false);
+        Console.WriteLine($"{fonts.Count} fonts: {string.Join(", ", fonts.Select(Path.GetFileName))}");
         return 0;
     }
 

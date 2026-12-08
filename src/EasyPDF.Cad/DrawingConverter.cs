@@ -15,8 +15,11 @@ public enum DrawingKind
     Dxf,
 }
 
-/// <summary>A drawing as a PDF: the file, and what it was made from.</summary>
-public sealed record DrawingPdf(byte[] Pdf, int Pages, string Version);
+/// <summary>
+/// A drawing as a PDF: the file, and what it was made from - among that, each SHX font its text
+/// uses and the file it was found in (null: not found, drawn in another).
+/// </summary>
+public sealed record DrawingPdf(byte[] Pdf, int Pages, string Version, IReadOnlyDictionary<string, string?> Fonts);
 
 /// <summary>Why a drawing could not be shown: a version not read, or a file that is not one.</summary>
 public sealed class DrawingException(string message, Exception? inner = null) : Exception(message, inner);
@@ -59,11 +62,13 @@ public static class DrawingConverter
     private static bool IsVersionChar(byte b) => b is (>= (byte)'0' and <= (byte)'9') or (byte)'.';
 
     /// <summary>Reads a drawing from its bytes and writes it as a PDF titled <paramref name="title"/>.</summary>
-    public static DrawingPdf Convert(byte[] data, string title, CancellationToken cancel = default)
+    /// <param name="folder">The drawing's own folder, where its SHX fonts are looked for first.</param>
+    public static DrawingPdf Convert(byte[] data, string title, string? folder = null, CancellationToken cancel = default)
     {
         var kind = Detect(data.AsSpan(0, Math.Min(data.Length, 256)));
         if (kind == DrawingKind.None) throw new DrawingException("The file is not a DWG or DXF drawing.");
 
+        FontResolver.FindAhead();
         CadDocument doc;
         try
         {
@@ -74,7 +79,7 @@ public static class DrawingConverter
             throw new DrawingException(ex.Message, ex);
         }
         cancel.ThrowIfCancellationRequested();
-        return Write(doc, title, cancel);
+        return Write(doc, title, folder, cancel);
     }
 
     /// <summary>The drawing in <paramref name="data"/>, without what is never drawn (summary info, unknown objects).</summary>
@@ -103,7 +108,7 @@ public static class DrawingConverter
 
     private sealed record Page(string Label, double Width, double Height, string Form, Bounds Box, Affine Place);
 
-    internal static DrawingPdf Write(CadDocument doc, string title, CancellationToken cancel = default)
+    internal static DrawingPdf Write(CadDocument doc, string title, string? folder = null, CancellationToken cancel = default)
     {
         var pdf = new PdfFile();
         var catalog = pdf.Reserve();
@@ -114,7 +119,8 @@ public static class DrawingConverter
         var info = pdf.Reserve();
         var outlines = pdf.Reserve();
 
-        var renderer = new DrawingRenderer(doc, pdf, resources, cancel);
+        var fonts = new FontResolver(folder);
+        var renderer = new DrawingRenderer(doc, pdf, resources, fonts, cancel);
         var pages = new List<Page>();
 
         foreach (var layout in doc.Layouts.OrderBy(l => l.TabOrder))
@@ -179,7 +185,7 @@ public static class DrawingConverter
         var version = VersionName(doc.Header.Version);
         pdf.Object(info, $"<< /Title {PdfFile.TextString(title)} /Creator {PdfFile.TextString($"AutoCAD drawing ({version})")} /Producer (EasyPDF) >>");
 
-        return new DrawingPdf(pdf.Finish(catalog, info), pages.Count, version);
+        return new DrawingPdf(pdf.Finish(catalog, info), pages.Count, version, fonts.Used);
     }
 
     private static string Num6(double value) =>
@@ -206,8 +212,9 @@ public static class DrawingConverter
     /// The extents of model space, without what lies scattered far from the rest. Things drawn
     /// (an insert counting as one) that come within a gap of each other form a group; the gap is
     /// a twentieth of the span holding the middle 90 % of them. Groups holding 5 % of the things
-    /// or more are the drawing; the rest are strays (a block inserted far off by mistake, notes
-    /// left a kilometre away), which would otherwise shrink the drawing to a corner of its page,
+    /// or more are the drawing, and so are smaller ones within a quarter of its size of it; the
+    /// rest are strays (a block inserted far off by mistake, notes left a kilometre away), which
+    /// would otherwise shrink the drawing to a corner of its page,
     /// as they do AutoCAD's "zoom extents". When strays are more than a tenth of all, the drawing
     /// is a scattered one and keeps all of it.
     /// </summary>
@@ -216,8 +223,15 @@ public static class DrawingConverter
         var n = pieces.Count;
         if (n < 20 || all.IsEmpty) return all;
 
-        var cx = pieces.Select(p => (p.MinX + p.MaxX) / 2).Order().ToArray();
-        var cy = pieces.Select(p => (p.MinY + p.MaxY) / 2).Order().ToArray();
+        var cx = new double[n];
+        var cy = new double[n];
+        for (var i = 0; i < n; i++)
+        {
+            cx[i] = (pieces[i].MinX + pieces[i].MaxX) / 2;
+            cy[i] = (pieces[i].MinY + pieces[i].MaxY) / 2;
+        }
+        Array.Sort(cx);
+        Array.Sort(cy);
         int lo = n / 20, hi = n - 1 - (n / 20);
         var gap = Math.Max(cx[hi] - cx[lo], cy[hi] - cy[lo]) / 20;
         if (!(gap > 0) || !double.IsFinite(gap)) return all;
@@ -290,14 +304,28 @@ public static class DrawingConverter
             Array.Clear(isBig);
         }
 
+        var found = Groups().Values.ToList();
         var drawing = Bounds.Empty;
-        var strays = 0;
-        foreach (var (count, box) in Groups().Values)
+        foreach (var (count, box) in found)
         {
             if (count * 20 >= n) Take(ref drawing, box);
+        }
+        if (drawing.IsEmpty) return all;
+
+        // A small group near the drawing is part of it (a note, a title); only one farther off
+        // than a quarter of the drawing's size is a stray.
+        var reach = Math.Max(drawing.Width, drawing.Height) / 4;
+        var core = drawing;
+        var strays = 0;
+        foreach (var (count, box) in found)
+        {
+            if (count * 20 >= n) continue;
+            var dx = Math.Max(0, Math.Max(core.MinX - box.MaxX, box.MinX - core.MaxX));
+            var dy = Math.Max(0, Math.Max(core.MinY - box.MaxY, box.MinY - core.MaxY));
+            if (Math.Max(dx, dy) <= reach) Take(ref drawing, box);
             else strays += count;
         }
-        if (drawing.IsEmpty || strays * 10 > n) return all;
+        if (strays * 10 > n) return all;
         return drawing;
     }
 

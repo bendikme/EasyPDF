@@ -34,7 +34,7 @@ internal static class CadText
                 var code = char.ToLowerInvariant(value[i + 2]);
                 switch (code)
                 {
-                    case 'c': sb.Append('Ø'); i += 2; continue;
+                    case 'c': sb.Append('∅'); i += 2; continue;
                     case 'd': sb.Append('°'); i += 2; continue;
                     case 'p': sb.Append('±'); i += 2; continue;
                     case 'u':
@@ -84,8 +84,8 @@ internal static class CadText
 
     // ===================================================================== MText
 
-    /// <summary>A piece of MText in one height and colour.</summary>
-    public readonly record struct Run(string Text, double Height, double WidthFactor, Rgb? Color);
+    /// <summary>A piece of MText in one height, colour and font (null: the style's; a TrueType font with its extension).</summary>
+    public readonly record struct Run(string Text, double Height, double WidthFactor, Rgb? Color, string? Font = null);
 
     /// <summary>A paragraph: runs that follow on, wrapped to the box's width when laid out.</summary>
     public sealed class Paragraph
@@ -94,23 +94,24 @@ internal static class CadText
     }
 
     /// <summary>
-    /// MText's value read into paragraphs. Height (\H), width (\W) and colour (\C, \c) changes and
-    /// {…} groups are followed; stacked fractions (\S) are written a/b; fonts, tracking, oblique,
-    /// under- and overlining and paragraph settings are left out.
+    /// MText's value read into paragraphs. Height (\H), width (\W), colour (\C, \c) and font (\F
+    /// for SHX, \f for TrueType) changes and {…} groups are followed; stacked fractions (\S) are
+    /// written a/b; tracking, oblique, under- and overlining and paragraph settings are left out.
     /// </summary>
     public static List<Paragraph> ParseMText(string? value, double height, double widthFactor, Rgb? color)
     {
         var paragraphs = new List<Paragraph> { new() };
         if (string.IsNullOrEmpty(value)) return paragraphs;
 
-        var stack = new Stack<(double Height, double Width, Rgb? Color)>();
+        var stack = new Stack<(double Height, double Width, Rgb? Color, string? Font)>();
         var (h, w, c) = (height, widthFactor, color);
+        string? f = null;
         var text = new StringBuilder();
 
         void Flush()
         {
             if (text.Length == 0) return;
-            paragraphs[^1].Runs.Add(new Run(text.ToString(), h, w, c));
+            paragraphs[^1].Runs.Add(new Run(text.ToString(), h, w, c, f));
             text.Clear();
         }
 
@@ -121,11 +122,11 @@ internal static class CadText
             {
                 case '{':
                     Flush();
-                    stack.Push((h, w, c));
+                    stack.Push((h, w, c, f));
                     continue;
                 case '}':
                     Flush();
-                    if (stack.Count > 0) (h, w, c) = stack.Pop();
+                    if (stack.Count > 0) (h, w, c, f) = stack.Pop();
                     continue;
                 case '\r':
                     continue;
@@ -137,7 +138,7 @@ internal static class CadText
                     {
                         var symbol = char.ToLowerInvariant(value[i + 2]) switch
                         {
-                            'c' => 'Ø',
+                            'c' => '∅',
                             'd' => '°',
                             'p' => '±',
                             '%' => '%',
@@ -245,6 +246,17 @@ internal static class CadText
                                 }
                             case 'f':
                             case 'F':
+                                {
+                                    // \Fromans.shx; or \Fromans|c0; (SHX), \fArial|b0|i0|c0|p34; (TrueType).
+                                    var arg = Argument(value, ref i);
+                                    var name = arg.Split('|')[0].Trim();
+                                    if (name.Length > 0)
+                                    {
+                                        Flush();
+                                        f = code == 'f' && Path.GetExtension(name).Length == 0 ? name + ".ttf" : name;
+                                    }
+                                    continue;
+                                }
                             case 'A':
                             case 'Q':
                             case 'T':

@@ -30,10 +30,12 @@ internal sealed class DrawingRenderer
     private readonly HashSet<FormKey> _building = [];
     private readonly Dictionary<(LineType, double), double[]?> _dashes = [];
     private readonly CancellationToken _cancel;
+    private readonly FontResolver _fonts;
 
-    public DrawingRenderer(CadDocument doc, PdfFile pdf, int resources, CancellationToken cancel)
+    public DrawingRenderer(CadDocument doc, PdfFile pdf, int resources, FontResolver fonts, CancellationToken cancel)
     {
         _doc = doc;
+        _fonts = fonts;
         _pdf = pdf;
         _resources = resources;
         _cancel = cancel;
@@ -48,10 +50,28 @@ internal sealed class DrawingRenderer
     public List<(string Name, int Number)> FormNames { get; } = [];
 
     /// <summary>
-    /// A block written as a form: its name in the resources, the box of what it draws, and the box
-    /// without its strays (<see cref="DrawingConverter.Extents"/>), for the extents of what places it.
+    /// A block written as a form: its name in the resources, the box of what it draws, the box
+    /// without its strays (<see cref="DrawingConverter.Extents"/>), for the extents of what places
+    /// it, its weight - the bytes PDFium reads each time it is drawn, the forms in it included -
+    /// and the widest line in it.
     /// </summary>
-    public sealed record Form(string Name, Bounds Box, Bounds Core);
+    public sealed record Form(string Name, Bounds Box, Bounds Core, long Weight, double LineWidth);
+
+    /// <summary>
+    /// One thing a block draws: where it can be seen, the bytes reading it takes, and where in
+    /// the form's list of stroked paths its own begin (see <see cref="Content.StrokePaths"/>).
+    /// </summary>
+    private readonly record struct Part(Entity Entity, Bounds Reach, long Weight, int Paths, int PathCount);
+
+    /// <summary>A form of this weight or more is worth writing again without what a view does not show.</summary>
+    private const long Heavy = 256 << 10;
+
+    /// <summary>The parts of each heavy form, in the order drawn, and the paths their lines were stroked in.</summary>
+    private readonly Dictionary<FormKey, (List<Part> Parts, List<int> Paths)> _parts = [];
+    private readonly Dictionary<(FormKey, double, double, double, double), Form?> _views = [];
+
+    /// <summary>The window the insert about to be drawn is seen through, in the coordinates it is drawn in; null to draw all of it.</summary>
+    private Bounds? _window;
 
     /// <summary>
     /// What a block's entities take from the insert that places them: its colour (for ByBlock),
@@ -97,10 +117,99 @@ internal sealed class DrawingRenderer
             .Then(Affine.Scale(scale, scale))
             .Then(Affine.Translate(vp.Center.X, vp.Center.Y));
         if (m.IsDegenerate) return;
-        content.ClippedForm(model.Name, model.Box, m,
-            vp.Center.X - (vp.Width / 2), vp.Center.Y - (vp.Height / 2),
-            vp.Center.X + (vp.Width / 2), vp.Center.Y + (vp.Height / 2));
+        double x0 = vp.Center.X - (vp.Width / 2), y0 = vp.Center.Y - (vp.Height / 2);
+        double x1 = vp.Center.X + (vp.Width / 2), y1 = vp.Center.Y + (vp.Height / 2);
+
+        // The part of model space the viewport shows.
+        var window = Seen(m, new Bounds { MinX = x0, MinY = y0, MaxX = x1, MaxY = y1, IsEmpty = false }, model.LineWidth);
+        if (View(_doc.ModelSpace, TopLevel, 0, model, window) is { } view) content.ClippedForm(view.Name, view.Box, m, x0, y0, x1, y1, view.Weight);
+        else content.Cover(x0, y0, x1, y1);
     }
+
+    /// <summary>
+    /// What of a form's own coordinates shows in <paramref name="window"/> when the form is placed
+    /// by <paramref name="place"/> - with room to spare for what the boxes of things do not
+    /// count: the width of a line, the tail of a letter.
+    /// </summary>
+    private static Bounds Seen(Affine place, Bounds window, double lineWidth)
+    {
+        var back = place.Inverse();
+        var seen = Bounds.Empty;
+        seen.Add(window, back);
+        var spare = (Math.Max(seen.Width, seen.Height) * 0.05) + lineWidth;
+        seen.MinX -= spare;
+        seen.MinY -= spare;
+        seen.MaxX += spare;
+        seen.MaxY += spare;
+        return seen;
+    }
+
+    /// <summary>
+    /// A block's form as a view showing <paramref name="window"/> of it needs it: without the
+    /// things that lie wholly outside, and with the heavy blocks among the rest cut down the
+    /// same way. PDFium reads a form anew, all of it, wherever it is drawn, so a sheet with four
+    /// detail views read the whole of model space four times, to draw a corner of it each time.
+    /// Where a view leaves out little, or the form is light, the form itself serves. Null when
+    /// nothing lies in the window.
+    /// </summary>
+    private Form? View(BlockRecord block, Inherit inherit, int depth, Form form, Bounds window)
+    {
+        var key = new FormKey(block, inherit);
+        if (!CutsViews || !window.IsFinite || !_parts.TryGetValue(key, out var told)) return form;
+        var parts = told.Parts;
+        long kept = 0, all = 0;
+        foreach (var part in parts)
+        {
+            all += part.Weight;
+            if (Shows(window, part.Reach)) kept += part.Weight;
+        }
+        if (kept > all / 100 * 85) return form;
+
+        var viewKey = (key, window.MinX, window.MinY, window.MaxX, window.MaxY);
+        if (_views.TryGetValue(viewKey, out var view)) return view;
+
+        var content = new Content();
+        foreach (var part in parts)
+        {
+            _cancel.ThrowIfCancellationRequested();
+            if (!Shows(window, part.Reach)) continue;
+            // A heavy insert reaching out of the window is itself drawn through it.
+            if (part.Entity is Insert && part.Weight >= Heavy && !Holds(window, part.Reach)) _window = window;
+            content.Retell(told.Paths, part.Paths, part.PathCount);
+            try
+            {
+                Draw(content, part.Entity, inherit, depth);
+            }
+            finally
+            {
+                _window = null;
+            }
+        }
+        content.EndPath();
+        // Drawn again the entity made other calls than the first time: not a copy to trust.
+        view = content.RetoldAmiss || !content.RetoldWhole ? form : Written(content, null);
+        _views[viewKey] = view;
+        return view;
+    }
+
+    /// <summary>
+    /// Whether something reaching over <paramref name="reach"/> may show in <paramref name="window"/>.
+    /// A tenth of its size is added round it: a box is only nearly what is drawn (text is boxed
+    /// by its height and advance). What has no box is taken to show.
+    /// </summary>
+    private static bool Shows(Bounds window, Bounds reach)
+    {
+        if (reach.IsEmpty) return true;
+        var pad = Math.Max(reach.Width, reach.Height) * 0.1;
+        return reach.MinX - pad <= window.MaxX && reach.MaxX + pad >= window.MinX &&
+            reach.MinY - pad <= window.MaxY && reach.MaxY + pad >= window.MinY;
+    }
+
+    /// <summary>For the checks: off, every view draws the whole form, to compare a cut one with.</summary>
+    internal static bool CutsViews { get; set; } = true;
+
+    private static bool Holds(Bounds window, Bounds reach) =>
+        !reach.IsEmpty && reach.MinX >= window.MinX && reach.MaxX <= window.MaxX && reach.MinY >= window.MinY && reach.MaxY <= window.MaxY;
 
     // ===================================================================== blocks
 
@@ -113,34 +222,24 @@ internal sealed class DrawingRenderer
 
         try
         {
-            var content = new Content();
+            var paths = new List<int>();
+            var content = new Content { StrokePaths = paths };
             var pieces = depth == 0 && ReferenceEquals(block, _doc.ModelSpace) ? ModelPieces : [];
+            var parts = new List<Part>();
             foreach (var entity in Entities(block))
             {
                 content.StartPiece();
+                var before = content.Length + content.Nested;
+                var pathsBefore = paths.Count;
                 Draw(content, entity, inherit, depth);
                 if (!content.Piece.IsEmpty) pieces.Add(content.Piece);
+                var weight = content.Length + content.Nested - before;
+                if (weight > 0 || paths.Count > pathsBefore) parts.Add(new Part(entity, content.Reach, weight, pathsBefore, paths.Count - pathsBefore));
             }
             content.EndPath();
 
-            if (!content.IsEmpty && !content.Bounds.IsEmpty)
-            {
-                // A margin round the box: PDFium clips a form to it, and a line on its edge must not lose half a pixel.
-                var box = content.Bounds;
-                var pad = Math.Max(Math.Max(box.Width, box.Height) * 0.01, 1e-6) + content.MaxLineWidth;
-                box.MinX -= pad;
-                box.MinY -= pad;
-                box.MaxX += pad;
-                box.MaxY += pad;
-
-                var number = _pdf.Reserve();
-                var name = $"X{number}";
-                _pdf.Stream(number,
-                    $"/Type /XObject /Subtype /Form /BBox [{PdfFile.Num(box.MinX)} {PdfFile.Num(box.MinY)} {PdfFile.Num(box.MaxX)} {PdfFile.Num(box.MaxY)}] /Resources {_resources} 0 R",
-                    content.Bytes);
-                form = new Form(name, box, DrawingConverter.Extents(pieces, content.Bounds));
-                FormNames.Add((name, number));
-            }
+            form = Written(content, pieces);
+            if (form is { Weight: >= Heavy }) _parts[key] = (parts, paths);
             _forms[key] = form;
             return form;
         }
@@ -150,13 +249,56 @@ internal sealed class DrawingRenderer
         }
     }
 
-    /// <summary>A block's entities in drawing order (the draw-order table's, where it has one).</summary>
-    private static IEnumerable<Entity> Entities(BlockRecord block)
+    /// <summary>Writes what was drawn as a form; null when that is nothing. <paramref name="pieces"/> are its pieces, for its core.</summary>
+    private Form? Written(Content content, List<Bounds>? pieces)
     {
-        if (block.SortEntitiesTable is null) return block.Entities;
+        if (content.IsEmpty || content.Bounds.IsEmpty) return null;
+
+        // A margin round the box: PDFium clips a form to it, and a line on its edge must not lose half a pixel.
+        var box = content.Bounds;
+        var pad = Math.Max(Math.Max(box.Width, box.Height) * 0.01, 1e-6) + content.MaxLineWidth;
+        box.MinX -= pad;
+        box.MinY -= pad;
+        box.MaxX += pad;
+        box.MaxY += pad;
+
+        var number = _pdf.Reserve();
+        var name = $"X{number}";
+        _pdf.Stream(number,
+            $"/Type /XObject /Subtype /Form /BBox [{PdfFile.Num(box.MinX)} {PdfFile.Num(box.MinY)} {PdfFile.Num(box.MaxX)} {PdfFile.Num(box.MaxY)}] /Resources {_resources} 0 R",
+            content.Bytes);
+        FormNames.Add((name, number));
+        return new Form(name, box, pieces is null ? content.Bounds : DrawingConverter.Extents(pieces, content.Bounds),
+            content.Length + content.Nested, content.MaxLineWidth);
+    }
+
+    /// <summary>
+    /// A block's entities in drawing order: by the handle its draw-order table gives each, or its
+    /// own. The table is read once here - asked entity by entity it searches all of itself every
+    /// time, which for a block of a hundred thousand entities is most of a second.
+    /// </summary>
+    internal static IEnumerable<Entity> Entities(BlockRecord block)
+    {
+        if (block.SortEntitiesTable is not { } table) return block.Entities;
         try
         {
-            return block.GetSortedEntities().ToList();
+            var order = new Dictionary<Entity, ulong>(ReferenceEqualityComparer.Instance);
+            foreach (var sorter in table)
+            {
+                if (sorter.Entity is { } entity) order.TryAdd(entity, sorter.SortHandle);
+            }
+
+            var entities = new List<(ulong Order, Entity Entity)>(block.Entities.Count);
+            var inOrder = true;
+            foreach (var entity in block.Entities)
+            {
+                var at = order.TryGetValue(entity, out var handle) ? handle : entity.Handle;
+                if (entities.Count > 0 && at < entities[^1].Order) inOrder = false;
+                entities.Add((at, entity));
+            }
+            // Equal handles keep the order the block holds them in.
+            IEnumerable<(ulong Order, Entity Entity)> sorted = inOrder ? entities : entities.OrderBy(e => e.Order);
+            return sorted.Select(e => e.Entity).ToList();
         }
         catch (Exception)
         {
@@ -707,6 +849,9 @@ internal sealed class DrawingRenderer
         if (insert.Block is not { } block) return;
         var child = new Inherit(ColorOf(insert, layer, inherit), layer, LineTypeOf(insert, layer, inherit));
 
+        // The window is for this insert alone, not for what it draws in turn.
+        var window = _window;
+        _window = null;
         if (FormFor(block, child, depth + 1) is { } form)
         {
             var basePoint = block.BlockEntity?.BasePoint ?? XYZ.Zero;
@@ -720,7 +865,14 @@ internal sealed class DrawingRenderer
                 for (var col = 0; col < columns; col++)
                 {
                     var m = scale.Then(Affine.Translate(col * insert.ColumnSpacing, r * insert.RowSpacing)).Then(rotate).Then(place);
-                    c.Form(form.Name, form.Box, m, form.Core);
+                    var shown = form;
+                    // Seen through a window, a heavy block is drawn without what lies outside it
+                    // (a single insert: an array's cells would each need a form of their own).
+                    if (window is { } through && rows * columns == 1 && form.Weight >= Heavy && !m.Then(c.Local).IsDegenerate)
+                    {
+                        shown = View(block, child, depth + 1, form, Seen(m.Then(c.Local), through, form.LineWidth));
+                    }
+                    if (shown is not null) c.Form(shown.Name, shown.Box, m, shown.Core, shown.Weight);
                 }
             }
         }
@@ -760,7 +912,7 @@ internal sealed class DrawingRenderer
         if (block is null) return;
         // A dimension's block holds what it draws, where it draws it.
         var child = new Inherit(ColorOf(dimension, layer, inherit), layer, LineTypeOf(dimension, layer, inherit));
-        if (FormFor(block, child, depth + 1) is { } form) c.Form(form.Name, form.Box, Affine.Identity, form.Core);
+        if (FormFor(block, child, depth + 1) is { } form) c.Form(form.Name, form.Box, Affine.Identity, form.Core, form.Weight);
     }
 
     // ----------------------------------------------------------------- leaders
@@ -812,8 +964,8 @@ internal sealed class DrawingRenderer
             };
             var direction = Math.Atan2(data.Direction.Y, data.Direction.X);
             if (!double.IsFinite(direction) || (data.Direction.X == 0 && data.Direction.Y == 0)) direction = data.TextRotation;
-            LayOutMText(c, data.TextLabel, data.TextLocation.X, data.TextLocation.Y, data.TextHeight, 1, direction,
-                data.BoundaryWidth, attachment, 1, textColor, null);
+            LayOutMText(c, data.TextLabel, data.TextLocation.X, data.TextLocation.Y, data.TextHeight, direction,
+                data.BoundaryWidth, attachment, 1, textColor, data.TextStyle ?? leader.TextStyle);
         }
 
         if (data.HasContentsBlock && data.BlockContent is { } block)
@@ -827,7 +979,7 @@ internal sealed class DrawingRenderer
                     .Then(Affine.Scale(scale.X == 0 ? 1 : scale.X, scale.Y == 0 ? 1 : scale.Y))
                     .Then(Affine.Rotate(data.BlockContentRotation))
                     .Then(Affine.Translate(data.BlockContentLocation.X, data.BlockContentLocation.Y));
-                c.Form(form.Name, form.Box, m, form.Core);
+                c.Form(form.Name, form.Box, m, form.Core, form.Weight);
             }
         }
     }
@@ -854,26 +1006,19 @@ internal sealed class DrawingRenderer
 
     // ----------------------------------------------------------------- text
 
-    private static double FontWidth(TextStyle? style)
-    {
-        var file = style?.Filename;
-        // Arial Narrow is Arial at 82 % of its width.
-        if (file is not null && file.StartsWith("arialn", StringComparison.OrdinalIgnoreCase)) return 0.82;
-        return 1;
-    }
+    /// <summary>The font a style's text is drawn in.</summary>
+    private TextFace FaceOf(TextStyle? style) => _fonts.Face(style?.Filename);
 
-    private static void DrawText(Content c, TextEntity text, Rgb color)
+    private void DrawText(Content c, TextEntity text, Rgb color)
     {
         var value = CadText.Decode(text.Value);
         if (string.IsNullOrWhiteSpace(value)) return;
         var height = text.Height > 0 ? text.Height : text.Style?.Height > 0 ? text.Style.Height : 2.5;
         if (!double.IsFinite(height)) return;
 
-        var encoded = CadText.Encode(value);
-        var advance = CadText.Advance(encoded);
-        var em = height * CadText.EmPerHeight;
-        var widthFactor = (text.WidthFactor > 0 ? text.WidthFactor : 1) * FontWidth(text.Style);
-        var width = advance * em * widthFactor;
+        var face = FaceOf(text.Style);
+        var widthFactor = text.WidthFactor > 0 ? text.WidthFactor : 1;
+        var width = face.Width(value) * height * widthFactor;
 
         var horizontal = text.HorizontalAlignment;
         var vertical = text is AttributeBase attribute ? attribute.VerticalAlignment : text.VerticalAlignment;
@@ -915,7 +1060,7 @@ internal sealed class DrawingRenderer
         {
             dy = vertical switch
             {
-                TextVerticalAlignmentType.Bottom => 0.212 * em * grow,
+                TextVerticalAlignmentType.Bottom => face.Descent * height * grow,
                 TextVerticalAlignmentType.Middle => -height * grow / 2,
                 TextVerticalAlignmentType.Top => -height * grow,
                 _ => 0,
@@ -927,23 +1072,23 @@ internal sealed class DrawingRenderer
         var mirrorX = (text.Mirror & TextMirrorFlag.Backward) != 0 ? -1 : 1;
         var mirrorY = (text.Mirror & TextMirrorFlag.UpsideDown) != 0 ? -1 : 1;
 
-        var m = Affine.Scale(em * widthFactor * stretch * grow, em * grow)
+        var place = Affine.Scale(height * widthFactor * stretch * grow, height * grow)
             .Then(new Affine(1, 0, skew, 1, 0, 0))
             .Then(Affine.Translate(dx, dy))
             .Then(Affine.Scale(mirrorX, mirrorY))
             .Then(Affine.Rotate(rotation))
             .Then(Affine.Translate(anchor.X, anchor.Y))
             .Then(Ocs(text.Normal));
-        c.Text(FontName, encoded, m, color, advance);
+        face.Draw(c, value, place, color);
     }
 
-    private static void DrawMText(Content c, MText text, Rgb color)
+    private void DrawMText(Content c, MText text, Rgb color)
     {
         var height = text.Height > 0 ? text.Height : text.Style?.Height > 0 ? text.Style.Height : 2.5;
         var direction = text.AlignmentPoint;
         var rotation = direction.X != 0 || direction.Y != 0 ? Math.Atan2(direction.Y, direction.X) : text.Rotation;
         var spacing = text.LineSpacing > 0 && double.IsFinite(text.LineSpacing) ? text.LineSpacing : 1;
-        LayOutMText(c, text.Value, text.InsertPoint.X, text.InsertPoint.Y, height, FontWidth(text.Style), rotation,
+        LayOutMText(c, text.Value, text.InsertPoint.X, text.InsertPoint.Y, height, rotation,
             text.RectangleWidth, text.AttachmentPoint, spacing, color, text.Style);
     }
 
@@ -956,13 +1101,15 @@ internal sealed class DrawingRenderer
         public bool HasText;
     }
 
-    private static void LayOutMText(Content c, string? value, double x, double y, double height, double fontWidth, double rotation,
+    private void LayOutMText(Content c, string? value, double x, double y, double height, double rotation,
         double boxWidth, AttachmentPointType attachment, double spacing, Rgb color, TextStyle? style)
     {
         if (string.IsNullOrWhiteSpace(value) || !(height > 0) || !double.IsFinite(height)) return;
         var paragraphs = CadText.ParseMText(value, height, 1, color);
 
-        double Measure(string s, CadText.Run run) => CadText.Advance(CadText.Encode(s)) * run.Height * CadText.EmPerHeight * run.WidthFactor * fontWidth;
+        var styleFace = FaceOf(style);
+        TextFace Face(CadText.Run run) => run.Font is null ? styleFace : _fonts.Face(run.Font);
+        double Measure(string s, CadText.Run run) => Face(run).Width(s) * run.Height * run.WidthFactor;
 
         var lines = new List<TextLine>();
         foreach (var paragraph in paragraphs)
@@ -977,7 +1124,7 @@ internal sealed class DrawingRenderer
                     var w = Measure(token, run);
                     if (!isSpace && boxWidth > 0 && line.HasText && line.Width + w > boxWidth * 1.001)
                     {
-                        TrimEnd(line, fontWidth);
+                        TrimEnd(line, Measure);
                         lines.Add(line);
                         line = new TextLine { Height = run.Height };
                         lineHeightSet = true;
@@ -1014,7 +1161,7 @@ internal sealed class DrawingRenderer
             _ => 0,
         };
 
-        var place = Affine.Rotate(rotation).Then(Affine.Translate(x, y));
+        var placeAll = Affine.Rotate(rotation).Then(Affine.Translate(x, y));
         for (var i = 0; i < lines.Count; i++)
         {
             var line = lines[i];
@@ -1027,16 +1174,14 @@ internal sealed class DrawingRenderer
             };
             foreach (var (piece, run) in line.Pieces)
             {
-                var encoded = CadText.Encode(piece);
-                var advance = CadText.Advance(encoded);
-                var em = run.Height * CadText.EmPerHeight;
-                var widthFactor = run.WidthFactor * fontWidth;
                 if (piece.Trim().Length > 0)
                 {
-                    var m = Affine.Scale(em * widthFactor, em).Then(Affine.Translate(cursor, baselines[i] + shiftY)).Then(place);
-                    c.Text(FontName, encoded, m, run.Color ?? color, advance);
+                    var place = Affine.Scale(run.Height * run.WidthFactor, run.Height)
+                        .Then(Affine.Translate(cursor, baselines[i] + shiftY))
+                        .Then(placeAll);
+                    Face(run).Draw(c, piece, place, run.Color ?? color);
                 }
-                cursor += advance * em * widthFactor;
+                cursor += Measure(piece, run);
             }
         }
     }
@@ -1055,15 +1200,14 @@ internal sealed class DrawingRenderer
         }
     }
 
-    private static void TrimEnd(TextLine line, double fontWidth)
+    private static void TrimEnd(TextLine line, Func<string, CadText.Run, double> measure)
     {
         while (line.Pieces.Count > 0)
         {
             var (text, run) = line.Pieces[^1];
             var trimmed = text.TrimEnd(' ');
             if (trimmed.Length == text.Length) return;
-            var removed = text[trimmed.Length..];
-            line.Width -= CadText.Advance(CadText.Encode(removed)) * run.Height * CadText.EmPerHeight * run.WidthFactor * fontWidth;
+            line.Width -= measure(text[trimmed.Length..], run);
             if (trimmed.Length > 0)
             {
                 line.Pieces[^1] = (trimmed, run);
