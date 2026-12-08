@@ -3,7 +3,7 @@
 What changed in each release of EasyPDF. The release workflow puts a version's section in the
 notes of its GitHub release, so every version tagged needs one here.
 
-## Unreleased
+## 1.3.0 - 2026-12-08
 
 - AutoCAD drawings: text in SHX fonts (txt, simplex, romans, isocp and the rest) is drawn in
   its own font, as AutoCAD draws it, and still searched and copied as text. The fonts are taken
