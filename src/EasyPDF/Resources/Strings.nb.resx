@@ -461,13 +461,22 @@ Detaljene står i {1}.</value>
     <value>Søk</value>
   </data>
   <data name="Open_Dialog_Title" xml:space="preserve">
-    <value>Åpne PDF</value>
+    <value>Åpne</value>
   </data>
   <data name="Open_Filter_Pdf" xml:space="preserve">
     <value>PDF-dokumenter (*.pdf)</value>
   </data>
   <data name="Open_Filter_All" xml:space="preserve">
     <value>Alle filer (*.*)</value>
+  </data>
+  <data name="Open_Filter_Supported" xml:space="preserve">
+    <value>PDF-dokumenter og tegninger (*.pdf, *.dwg, *.dxf)</value>
+  </data>
+  <data name="Open_Filter_Drawings" xml:space="preserve">
+    <value>AutoCAD-tegninger (*.dwg, *.dxf)</value>
+  </data>
+  <data name="Open_DrawingUnreadable" xml:space="preserve">
+    <value>{0} kunne ikke leses som tegning: {1}</value>
   </data>
   <data name="Open_Failed_Title" xml:space="preserve">
     <value>Dokumentet kunne ikke åpnes</value>

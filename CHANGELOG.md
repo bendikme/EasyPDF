@@ -3,6 +3,14 @@
 What changed in each release of EasyPDF. The release workflow puts a version's section in the
 notes of its GitHub release, so every version tagged needs one here.
 
+## Unreleased
+
+- AutoCAD drawings: DWG and DXF files open as pages - model space first, then each layout on
+  its paper with model space through its viewports - with layers, colours, linetypes, hatches,
+  blocks, dimensions and text as AutoCAD plots them; the text can be searched and copied. The
+  installer adds EasyPDF to "Open with" for .dwg and .dxf (not as their default). Opening a
+  PDF is not slower: the drawing reader is loaded only for a file that is not a PDF.
+
 ## 1.1.2 - 2026-10-26
 
 - Starts in little more than half the time: on a warm machine the first page is on screen about

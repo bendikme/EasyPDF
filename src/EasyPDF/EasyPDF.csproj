@@ -53,6 +53,11 @@
     <PackageReference Include="bblanchon.PDFium.Win32" Version="157.0.8086" />
   </ItemGroup>
 
+  <!-- DWG and DXF drawings, turned into PDF in memory. Loaded only when a drawing is opened. -->
+  <ItemGroup>
+    <ProjectReference Include="..\EasyPDF.Cad\EasyPDF.Cad.csproj" />
+  </ItemGroup>
+
   <!-- WinForms' implicit global using collides with WPF on Application, MessageBox, Clipboard,
        Point, Size, Color and more, so WinForms types are always written out in full. -->
   <ItemGroup>
@@ -60,8 +65,8 @@
     <Using Remove="System.Drawing" />
   </ItemGroup>
 
-  <!-- Licences travel with the binaries they cover: PDFium's (and its libraries'), Roboto's, and
-       prc-rs's for the PRC reading ported from it. -->
+  <!-- Licences travel with the binaries they cover: PDFium's (and its libraries'), Roboto's,
+       prc-rs's for the PRC reading ported from it, and ACadSharp's. -->
   <ItemGroup>
     <None Update="Assets\Fonts\OFL.txt">
       <Link>licenses\Roboto-OFL.txt</Link>
@@ -73,6 +78,10 @@
     </None>
     <None Include="ThirdParty\prc-rs\*.*">
       <Link>licenses\prc-rs\%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Include="ThirdParty\ACadSharp\*.*">
+      <Link>licenses\ACadSharp\%(Filename)%(Extension)</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
     <None Include="ThirdParty\README.md">

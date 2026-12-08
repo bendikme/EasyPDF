@@ -17,14 +17,19 @@ internal sealed unsafe class FileSource : IDisposable, IByteSource
     /// <summary>PDFium's custom file access is 32-bit on Windows; larger files go through FPDF_LoadDocument.</summary>
     public const long CustomAccessLimit = uint.MaxValue;
 
-    private readonly SafeFileHandle _handle;
+    private readonly SafeFileHandle? _handle;
+
+    /// <summary>The document itself when it was made in memory (a drawing turned into PDF); then there is no handle.</summary>
+    private readonly byte[]? _memory;
     private GCHandle _self;
     private Pdfium.FileAccess* _access;
 
-    private FileSource(SafeFileHandle handle, long length)
+    private FileSource(SafeFileHandle? handle, long length, byte[]? memory = null)
     {
         _handle = handle;
+        _memory = memory;
         Length = length;
+        FileLength = length;
         _self = GCHandle.Alloc(this);
         _access = (Pdfium.FileAccess*)NativeMemory.AllocZeroed((nuint)sizeof(Pdfium.FileAccess));
         _access->FileLength = (uint)length;
@@ -32,7 +37,11 @@ internal sealed unsafe class FileSource : IDisposable, IByteSource
         _access->Param = GCHandle.ToIntPtr(_self);
     }
 
+    /// <summary>The length of the document PDFium reads.</summary>
     public long Length { get; }
+
+    /// <summary>The length of the file on disk: the document's own, or the drawing's it was made from.</summary>
+    public long FileLength { get; private init; }
 
     /// <summary>Set once a read failed or came up short: the file changed or vanished under PDFium.</summary>
     public bool ReadFailed { get; private set; }
@@ -61,13 +70,30 @@ internal sealed unsafe class FileSource : IDisposable, IByteSource
         }
     }
 
+    /// <summary>
+    /// A document made in memory - a drawing turned into PDF - read as if it were the file, which
+    /// is <paramref name="fileLength"/> bytes long on disk (what tells whether it changed).
+    /// </summary>
+    public static FileSource FromMemory(byte[] document, long fileLength) =>
+        new(null, document.Length, document) { FileLength = fileLength };
+
+    /// <summary>Every byte of the file, read through the open handle; null when it cannot be read whole.</summary>
+    public byte[]? ReadAll()
+    {
+        if (_memory is not null) return _memory;
+        if (Length > Array.MaxLength) return null;
+        var all = new byte[Length];
+        return ReadAt(0, all) == all.Length ? all : null;
+    }
+
     /// <summary>The first bytes of the file, or fewer when it is shorter; empty when it cannot be read.</summary>
     public byte[] ReadHead(int max)
     {
+        if (_memory is not null) return _memory.AsSpan(0, (int)Math.Min(max, _memory.Length)).ToArray();
         try
         {
             var head = new byte[(int)Math.Min(max, Length)];
-            var read = RandomAccess.Read(_handle, head, 0);
+            var read = RandomAccess.Read(_handle!, head, 0);
             return read == head.Length ? head : head.AsSpan(0, Math.Max(0, read)).ToArray();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ObjectDisposedException)
@@ -79,13 +105,20 @@ internal sealed unsafe class FileSource : IDisposable, IByteSource
     /// <summary>For <see cref="PdfObjectReader"/>: a positional read, short only at the end, 0 when the file cannot be read.</summary>
     public int ReadAt(long position, Span<byte> buffer)
     {
-        if (_handle.IsClosed || position < 0) return 0;
+        if (_memory is not null)
+        {
+            if (position < 0 || position >= _memory.Length) return 0;
+            var count = (int)Math.Min(buffer.Length, _memory.Length - position);
+            _memory.AsSpan((int)position, count).CopyTo(buffer);
+            return count;
+        }
+        if (_handle is null || _handle.IsClosed || position < 0) return 0;
         var done = 0;
         try
         {
             while (done < buffer.Length)
             {
-                var read = RandomAccess.Read(_handle, buffer[done..], position + done);
+                var read = RandomAccess.Read(_handle!, buffer[done..], position + done);
                 if (read <= 0) break;
                 done += read;
             }
@@ -106,7 +139,7 @@ internal sealed unsafe class FileSource : IDisposable, IByteSource
         }
 
         if (_self.IsAllocated) _self.Free();
-        _handle.Dispose();
+        _handle?.Dispose();
     }
 
     [UnmanagedCallersOnly]
@@ -126,7 +159,13 @@ internal sealed unsafe class FileSource : IDisposable, IByteSource
 
     private bool Read(long position, byte* buffer, uint size)
     {
-        if (_handle.IsClosed) return false;
+        if (_memory is not null)
+        {
+            if (position < 0 || position + size > _memory.Length) return false;
+            _memory.AsSpan((int)position, (int)size).CopyTo(new Span<byte>(buffer, (int)size));
+            return true;
+        }
+        if (_handle is null || _handle.IsClosed) return false;
 
         long done = 0;
         while (done < size)

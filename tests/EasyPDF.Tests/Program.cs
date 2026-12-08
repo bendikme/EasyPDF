@@ -58,6 +58,7 @@ public static partial class Program
             if (args is ["--write-big", var bigPath]) { BigPdfWriter.Write(bigPath, 2000, needles: [499, 1499]); return 0; }
             if (args.Length > 0 && args[0] == "--screenshot") return Tools.Screenshots(args.Skip(1).ToArray());
             if (args.Length > 0 && args[0] == "--bench") return Tools.Bench(args.Skip(1).ToArray());
+            if (args.Length > 0 && args[0] == "--drawing") return DrawingTool.Run(args.Skip(1).ToArray());
             if (args.Length > 0 && args[0] == "--diag-file") return Tools.DiagFile(args.Skip(1).ToArray());
             if (args.Length > 0 && args[0] == "--prc") return PrcTool.Run(args.Skip(1).ToArray());
             if (args.Length > 0 && args[0] == "--model-cost") return PrcTool.Cost(args.Skip(1).ToArray());
@@ -107,7 +108,7 @@ public static partial class Program
 
     private static IEnumerable<(string, Action)> AllChecks() =>
         EngineChecks.All().Concat(LinkChecks.All()).Concat(LayoutChecks.All()).Concat(ViewerChecks.All()).Concat(FeatureChecks.All())
-            .Concat(NavigationChecks.All()).Concat(ModelChecks.All()).Concat(UpdateChecks.All()).Concat(ProcessChecks.All());
+            .Concat(DrawingChecks.All()).Concat(NavigationChecks.All()).Concat(ModelChecks.All()).Concat(UpdateChecks.All()).Concat(ProcessChecks.All());
 
     private static void Run(string name, Action test)
     {

@@ -133,6 +133,14 @@ public sealed unsafe class PdfDocument
             DateTime written;
             try { written = File.GetLastWriteTimeUtc(path); }
             catch { written = DateTime.MinValue; }
+
+            // A DWG or DXF drawing is turned into a PDF here, on this thread of its own.
+            if (Drawings.MayBe(source.ReadHead(256)))
+            {
+                var (converted, failure) = Drawings.Convert(source, path);
+                if (converted is null) return (null, default, failure);
+                source = converted;
+            }
             return (source, written, null);
         }
         catch (FileNotFoundException) { return (null, default, new OpenResult(null, OpenFailure.NotFound)); }
@@ -182,7 +190,7 @@ public sealed unsafe class PdfDocument
             document._doc = doc;
             document._source = source;
             document._password = password;
-            document.FileLength = source.Length;
+            document.FileLength = source.FileLength;
             document.FileWriteTimeUtc = written;
 
             var count = Pdfium.FPDF_GetPageCount(doc);

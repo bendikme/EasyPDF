@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Drawings (DWG, DXF) turned into PDF in memory, so the viewer shows them with everything it
+       already does for PDFs. An assembly of its own: neither it nor ACadSharp is loaded until a
+       drawing is opened, so opening a PDF costs exactly what it did before. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>EasyPDF.Cad</RootNamespace>
+    <AssemblyName>EasyPDF.Cad</AssemblyName>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Reads DWG (R14 to 2018+) and DXF: MIT, managed code only. -->
+    <PackageReference Include="ACadSharp" Version="3.8.67" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="EasyPDF.Tests" />
+  </ItemGroup>
+
+</Project>

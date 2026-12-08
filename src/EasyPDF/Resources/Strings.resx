@@ -461,13 +461,22 @@ The details are in {1}.</value>
     <value>Find</value>
   </data>
   <data name="Open_Dialog_Title" xml:space="preserve">
-    <value>Open PDF</value>
+    <value>Open</value>
   </data>
   <data name="Open_Filter_Pdf" xml:space="preserve">
     <value>PDF documents (*.pdf)</value>
   </data>
   <data name="Open_Filter_All" xml:space="preserve">
     <value>All files (*.*)</value>
+  </data>
+  <data name="Open_Filter_Supported" xml:space="preserve">
+    <value>PDF documents and drawings (*.pdf, *.dwg, *.dxf)</value>
+  </data>
+  <data name="Open_Filter_Drawings" xml:space="preserve">
+    <value>AutoCAD drawings (*.dwg, *.dxf)</value>
+  </data>
+  <data name="Open_DrawingUnreadable" xml:space="preserve">
+    <value>{0} could not be read as a drawing: {1}</value>
   </data>
   <data name="Open_Failed_Title" xml:space="preserve">
     <value>The document could not be opened</value>

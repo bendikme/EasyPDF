@@ -14,9 +14,10 @@
   Install, upgrade, repair and uninstall all have to leave that folder byte for byte as it was.
   =======================================================================================
 
-  PDF files: the package registers EasyPDF as a program that opens them - in "Open with", and
-  in Settings > Apps > Default apps - but does not make itself the default. Windows reserves
-  that choice for the user, and a viewer that quietly took it would be rude.
+  PDF files (and AutoCAD drawings, .dwg and .dxf): the package registers EasyPDF as a program
+  that opens them - in "Open with", and in Settings > Apps > Default apps - but does not make
+  itself the default. Windows reserves that choice for the user, and a viewer that quietly took
+  it would be rude.
 
   Required preprocessor variables (wix build -d Name=Value ...):
     Version     the product version, e.g. 1.2.3 (three or four numbers and no -prerelease
@@ -122,10 +123,32 @@
       <RegistryValue Root="HKCU" Key="Software\Classes\.pdf\OpenWithProgids" Name="EasyPDF.Document"
                      Type="string" Value="" />
 
+      <!-- AutoCAD drawings (DWG, DXF), which EasyPDF shows as pages: offered in "Open with" the
+           same way, never made the default - that stays with whatever CAD program the user has. -->
+      <RegistryKey Root="HKCU" Key="Software\Classes\EasyPDF.Drawing">
+        <RegistryValue Type="string" Value="AutoCAD Drawing" />
+        <RegistryValue Name="FriendlyTypeName" Type="string" Value="AutoCAD Drawing" />
+        <RegistryKey Key="DefaultIcon">
+          <RegistryValue Type="string" Value="&quot;[INSTALLFOLDER]EasyPDF.exe&quot;,0" />
+        </RegistryKey>
+        <RegistryKey Key="shell\open">
+          <RegistryValue Name="FriendlyAppName" Type="string" Value="EasyPDF" />
+          <RegistryKey Key="command">
+            <RegistryValue Type="string" Value="&quot;[INSTALLFOLDER]EasyPDF.exe&quot; &quot;%1&quot;" />
+          </RegistryKey>
+        </RegistryKey>
+      </RegistryKey>
+      <RegistryValue Root="HKCU" Key="Software\Classes\.dwg\OpenWithProgids" Name="EasyPDF.Drawing"
+                     Type="string" Value="" />
+      <RegistryValue Root="HKCU" Key="Software\Classes\.dxf\OpenWithProgids" Name="EasyPDF.Drawing"
+                     Type="string" Value="" />
+
       <RegistryKey Root="HKCU" Key="Software\Classes\Applications\EasyPDF.exe">
         <RegistryValue Name="FriendlyAppName" Type="string" Value="EasyPDF" />
         <RegistryKey Key="SupportedTypes">
           <RegistryValue Name=".pdf" Type="string" Value="" />
+          <RegistryValue Name=".dwg" Type="string" Value="" />
+          <RegistryValue Name=".dxf" Type="string" Value="" />
         </RegistryKey>
         <RegistryKey Key="DefaultIcon">
           <RegistryValue Type="string" Value="&quot;[INSTALLFOLDER]EasyPDF.exe&quot;,0" />
@@ -141,6 +164,8 @@
         <RegistryValue Name="ApplicationIcon" Type="string" Value="&quot;[INSTALLFOLDER]EasyPDF.exe&quot;,0" />
         <RegistryKey Key="FileAssociations">
           <RegistryValue Name=".pdf" Type="string" Value="EasyPDF.Document" />
+          <RegistryValue Name=".dwg" Type="string" Value="EasyPDF.Drawing" />
+          <RegistryValue Name=".dxf" Type="string" Value="EasyPDF.Drawing" />
         </RegistryKey>
       </RegistryKey>
       <RegistryValue Root="HKCU" Key="Software\RegisteredApplications" Name="EasyPDF"

@@ -89,6 +89,20 @@ follows every kind of link a PDF can hold.
   smoothed edges. Nothing of it costs a document that is only read: a page's 3D annotations
   are found while its links are read (a microsecond a page), and the model is not touched until
   it is clicked. U3D models are not shown yet.
+- **AutoCAD drawings.** DWG files (from AutoCAD R14 on; the 2018 format is still the current one) and DXF files open like PDFs: model
+  space is the first page, two metres along its long side, and each layout that draws something
+  follows on its own paper, model space shown through its viewports - the bookmarks and page
+  labels are the layouts' names. Layers switched off or frozen, ByLayer and ByBlock colours,
+  linetypes, polyline widths, hatches (solid and patterned), splines, dimensions,
+  leaders, blocks and their attributes are drawn as AutoCAD plots them on white paper; white and
+  pale colours are darkened so they show. Text stays text, so it can be searched, selected and
+  copied. Things far from the rest of model space (a block inserted a kilometre off by mistake)
+  are left off its page, as long as they are few. The drawing is read with ACadSharp and made
+  into a PDF in memory, on the thread that opens files, which PDFium then shows as any other: a
+  large drawing (40 MB of DWG) takes several seconds to open and a second or two to draw. Every
+  font is drawn as Arial (SHX fonts included), and images, wipeouts, 3D solids and proxy objects
+  are not drawn. Nothing of it is loaded until a file turns out not to be a PDF, so opening a PDF
+  costs what it always did.
 - **Outline and pages.** The sidebar shows the document's outline, or thumbnails of its pages
   that follow the page being read; compact rows fit half as many again into it. The scroll bar
   has a lane of its own, so it never covers the selected row.
@@ -118,7 +132,7 @@ follows every kind of link a PDF can hold.
 
 Download `EasyPDF-<version>-x64.msi` from the [releases](https://github.com/bendikme/EasyPDF/releases)
 and run it: it installs for the current user (no administrator rights), adds EasyPDF to the Start
-menu and to "Open with" for PDF files, and starts it. Or unzip `EasyPDF-<version>-win-x64.zip`
+menu and to "Open with" for PDF files and AutoCAD drawings (never as their default), and starts it. Or unzip `EasyPDF-<version>-win-x64.zip`
 anywhere and run `EasyPDF.exe`. Both carry their own .NET, so nothing else is needed. Settings
 stay in `%LOCALAPPDATA%\EasyPDF` through updates and uninstalls. See [installer](installer/README.md).
 
@@ -184,7 +198,11 @@ ends at an inaccessible page, so a single byte read too far would stop the run.
 first tiles and links, and follow memory as its pages are read. `--prc <file.pdf> [page]
 [--png out.png] [--bench]` checks that every compressed mesh of a document's 3D models decodes
 exactly, draws the first from its first view and times frames of it; `--model-cost <file.pdf>`
-times what finding 3D annotations adds to reading each page's links. Nothing reaches
+times what finding 3D annotations adds to reading each page's links. `--drawing <file.dwg|dxf>...
+[--out folder] [--px 2000]` times reading and converting AutoCAD drawings (per kind of entity),
+writes the PDF made of each and renders its pages to PNG; drawings themselves are checked with
+DXF files written by ACadSharp (pages, text, bookmarks, crop, the PDF path never loading the
+drawing reader). Nothing reaches
 the shell, the user's settings or a running EasyPDF - the last check makes sure of it.
 
 `tests\tools` turns the screenshot tool's output into PNGs (`--screenshot <folder> [large.pdf]`, then
@@ -219,6 +237,7 @@ settings and the log in another folder.
 | --- | --- |
 | `src\EasyPDF\Interop` | PDFium's C API, every signature blittable |
 | `src\EasyPDF\Pdf` | The engine thread every PDFium call runs on, the document (pages, links, text, outline, search, printing), the page canvas that makes tiles seamless, file access that never locks, and a reader of the file's own objects for what PDFium cannot tell (a form's size, what buttons and named actions do) |
+| `src\EasyPDF.Cad` | AutoCAD drawings as PDFs: reads DWG and DXF with ACadSharp and writes each block once as a form, model space and the layouts as pages. Its own assembly, loaded only for a file that is not a PDF |
 | `src\EasyPDF\Prc` | A reader of PRC, the 3D format of PDF 3D annotations: its bit stream, the product structure, styles, and the compressed meshes |
 | `src\EasyPDF\Viewer` | The page view: layout in device pixels, tile planning and rendering, scrolling, zoom, links, selection, search; and the 3D view: the model placed, its camera, and the renderer |
 | `src\EasyPDF\Views` | The window and dialogs; `Themes` holds the shared light/dark design system |

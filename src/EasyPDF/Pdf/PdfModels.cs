@@ -325,6 +325,8 @@ public enum OpenFailure
     Damaged,
     UnsupportedSecurity,
     Empty,
+    /// <summary>A DWG or DXF drawing that could not be read (Detail says why).</summary>
+    DrawingUnreadable,
     Unknown,
 }
 

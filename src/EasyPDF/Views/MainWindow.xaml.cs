@@ -231,6 +231,7 @@ public partial class MainWindow : Window
             OpenFailure.Damaged => UiLanguage.Format(Strings.Open_Damaged, name),
             OpenFailure.UnsupportedSecurity => UiLanguage.Format(Strings.Open_UnsupportedSecurity, name),
             OpenFailure.Empty => UiLanguage.Format(Strings.Open_Empty, name),
+            OpenFailure.DrawingUnreadable => UiLanguage.Format(Strings.Open_DrawingUnreadable, name, result.Detail ?? string.Empty),
             _ => UiLanguage.Format(Strings.Open_Unknown, name, result.Detail ?? string.Empty),
         };
     }
@@ -440,7 +441,7 @@ public partial class MainWindow : Window
     {
         var dialog = new Microsoft.Win32.OpenFileDialog
         {
-            Filter = $"{Strings.Open_Filter_Pdf}|*.pdf|{Strings.Open_Filter_All}|*.*",
+            Filter = $"{Strings.Open_Filter_Supported}|*.pdf;*.dwg;*.dxf|{Strings.Open_Filter_Pdf}|*.pdf|{Strings.Open_Filter_Drawings}|*.dwg;*.dxf|{Strings.Open_Filter_All}|*.*",
             Multiselect = true,
             CheckFileExists = true,
             Title = Strings.Open_Dialog_Title,
