@@ -1,0 +1,19 @@
+{
+  "name": "@dynatec/model-preview",
+  "version": "1.1.0",
+  "type": "module",
+  "private": true,
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "node build.js"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "occt-import-js": "0.0.23",
+    "saxes": "6.0.0",
+    "three": "0.187.0",
+    "web-ifc": "0.0.81"
+  }
+}

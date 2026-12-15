@@ -12,6 +12,15 @@ namespace EasyPDF;
 /// </summary>
 public static class Program
 {
+    internal const string ModelFilter = "*.step;*.stp;*.ifc;*.iges;*.igs;*.brep;*.sldasm;*.sldprt";
+
+    internal static bool IsModel(string path)
+    {
+        var ext = Path.GetExtension(path.AsSpan());
+        if (ext.Equals(".pdf", StringComparison.OrdinalIgnoreCase)) return false;
+        return ext.ToString().ToLowerInvariant() is ".step" or ".stp" or ".ifc" or ".iges" or ".igs" or ".brep" or ".sldasm" or ".sldprt";
+    }
+
     [STAThread]
     public static int Main(string[] args)
     {
@@ -39,7 +48,7 @@ public static class Program
         var settings = Task.Run(() => SettingsStore.Load());
         Task<OpenResult>? first = null;
         string? firstPath = null;
-        if (files.Length > 0)
+        if (files.Length > 0 && !IsModel(files[0]))
         {
             try
             {

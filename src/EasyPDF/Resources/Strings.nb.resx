@@ -427,6 +427,15 @@ Detaljene står i {1}.</value>
   <data name="Model_Reading" xml:space="preserve">
     <value>Leser 3D-modellen …</value>
   </data>
+  <data name="Model_Saved" xml:space="preserve">
+    <value>Lagret 3D-visning</value>
+  </data>
+  <data name="Model_Partial" xml:space="preserve">
+    <value>Ufullstendig 3D-visning. Antall manglende komponenter: {0}.</value>
+  </data>
+  <data name="Model_Picture" xml:space="preserve">
+    <value>Lagret bilde fra SolidWorks. Bruk STEP for å vise modellen i 3D.</value>
+  </data>
   <data name="Model_Failed" xml:space="preserve">
     <value>3D-modellen kunne ikke leses.</value>
   </data>
@@ -470,7 +479,10 @@ Detaljene står i {1}.</value>
     <value>Alle filer (*.*)</value>
   </data>
   <data name="Open_Filter_Supported" xml:space="preserve">
-    <value>PDF-dokumenter og tegninger (*.pdf, *.dwg, *.dxf)</value>
+    <value>PDF-dokumenter, tegninger og 3D-modeller</value>
+  </data>
+  <data name="Open_Filter_Models" xml:space="preserve">
+    <value>3D-modeller (STEP, IFC, IGES, BREP, SolidWorks)</value>
   </data>
   <data name="Open_Filter_Drawings" xml:space="preserve">
     <value>AutoCAD-tegninger (*.dwg, *.dxf)</value>

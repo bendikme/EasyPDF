@@ -1,0 +1,286 @@
+// Saved graphics only. Adapted from XRTC5/sldprt-export (MIT, see license.sldprt-export.txt)
+// and the cadmpeg container notes cited in sources.txt. No path in a file is ever opened.
+import { SaxesParser } from "saxes";
+
+const identity = [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1];
+const utf16 = new TextDecoder("utf-16le");
+const utf8 = new TextDecoder("utf-8", { fatal:true });
+const view = b => new DataView(b.buffer, b.byteOffset, b.length);
+const word = (v,i) => v.getUint32(i,true);
+function check(ok) { if (!ok) throw Error("Unsupported SolidWorks graphics"); }
+
+const crcTable = Uint32Array.from({ length:256 }, (_,n) => {
+  for (let i=0; i<8; i++) n = (n >>> 1) ^ ((n & 1) ? 0xedb88320 : 0);
+  return n;
+});
+
+// Read only requested streams. Check the expanded length while decompressing,
+// before trusting the header or allocating space for subsequent streams.
+function streams(bytes) {
+  const v = view(bytes), blocks = new Map();
+  let budget = 256 << 20;
+  for (let i=8; i+26 <= bytes.length; i++) {
+    if (bytes[i] !== 20 || word(v,i) !== 0x60014 || v.getUint16(i+4,true) !== 8) continue;
+    const n = word(v,i+22), start = i+26+n, end = start+word(v,i+14);
+    if (!n || n>1024 || end>bytes.length || start===end) continue;
+    // Cache index cells reuse the header and name but encode offsets as 2L, L/2, L.
+    if (word(v,i+10) === 2*word(v,i+18) && word(v,i+14) === (word(v,i+18)>>>1)) continue;
+    const name = bytes.slice(i+26,start);
+    for (let j=0; j<n; j++) name[j] = (name[j]<<4) | (name[j]>>4);
+    if (name.some(x => x < 32 || x > 126)) continue;
+    check(blocks.size < 50000);
+    const key = utf8.decode(name);
+    if (!blocks.has(key)) blocks.set(key, { start, end, size:word(v,i+18), crc:word(v,i+10) });
+    i = end-1;
+  }
+  return async (name, max = 192 << 20) => {
+    const block = blocks.get(name);
+    if (!block) return null;
+    const { start,end,size,crc } = block;
+    check(size <= max && (budget -= size) >= 0);
+    const out = new Uint8Array(size);
+    const stream = new Blob([bytes.subarray(start,end)]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+    let offset=0, sum=-1;
+    for await (const chunk of stream) {
+      out.set(chunk,offset);
+      offset += chunk.length;
+      for (let j=0; j<chunk.length; j++) sum = crcTable[(sum ^ chunk[j]) & 255] ^ (sum >>> 8);
+    }
+    check(offset === size && (~sum >>> 0) === crc);
+    return out;
+  };
+}
+
+function transform(text, parent) {
+  const m = (text || "").trim().split(/\s+/).map(Number);
+  if (m.length !== 16 || !m.every(Number.isFinite) || m[3] || m[7] || m[11] || m[15] !== 1) return;
+  for (const a of [0,4,8]) for (const b of [0,4,8]) {
+    const dot = m[a]*m[b] + m[a+1]*m[b+1] + m[a+2]*m[b+2];
+    if (Math.abs(dot - Number(a===b)) > 1e-6) return;
+  }
+  return m.map((_,i) => {
+    const a = i & 12, b = i % 4;
+    return m[a]*parent[b]+m[a+1]*parent[b+4]+m[a+2]*parent[b+8]+m[a+3]*parent[b+12];
+  });
+}
+
+function instances(xml) {
+  const parser = new SaxesParser(), files = new Map(), models = new Map();
+  let current, config, nodes=0, depth=0;
+  parser.on("doctype", () => check(false));
+  parser.on("opentag", ({name,attributes:a}) => {
+    check(++nodes <= 100000 && ++depth <= 64);
+    if (name === "swFile") files.set(a.id,a.swDocType);
+    if (name === "swModel") {
+      current = { name:a.swName, file:a.swFileRef, refs:[] };
+      models.set(a.id,current);
+    }
+    if (name === "swReference") current.refs.push(a);
+    if (name === "swConfiguration" && (!config || a.swMostRecentConfiguration === "YES")) config = a;
+  });
+  parser.on("closetag", ({name}) => { depth--; if (name === "swModel") current = null; });
+  parser.write(utf8.decode(xml)).close();
+  const parts = [];
+  let missing=0, visited=0;
+  function walk(model, prefix, parent, level) {
+    check(level <= 24 && prefix.length <= 4096);
+    if (!model?.refs.length) { missing++; return; }
+    for (const ref of model.refs) {
+      check(++visited <= 20000);
+      if (ref.swSuppressed === "YES" || ref.swHidden === "YES") continue;
+      const child = models.get(ref.swModelRef);
+      const matrix = transform(ref.swTransform,parent);
+      if (!child || !matrix) { missing++; continue; }
+      const path = prefix + ref.swName + "-" + ref.swReferenceNumber + "@" + (level ? model.name : config.swReference || model.name);
+      check(path.length <= 4096);
+      const type = files.get(child.file);
+      if (type === "ASSEMBLY") walk(child,path+"/",matrix,level+1);
+      else if (type === "PART") parts.push({ path, matrix, model:ref.swModelRef, number:visited });
+      else missing++;
+    }
+  }
+  walk(models.get(config?.swModelRef),"",identity,0);
+  return { parts, missing, configuration:config?.swName?.slice(0,100) };
+}
+
+// The six descriptors must agree. The same marker is also used by unrelated records.
+const descriptors = [[4,8],[12,100],[12,100],[4,8],[4,8],[1,8]];
+function table(v, pos, end) {
+  const starts=[], counts=[];
+  for (const [size,kind] of descriptors) {
+    if (pos+16>end || word(v,pos)!==size || word(v,pos+4)!==kind || word(v,pos+8)!==2) return;
+    const n = word(v,pos+12);
+    starts.push(pos+16); counts.push(n); pos += 16+size*n;
+    if (pos>end || n>2000000) return;
+  }
+  const [strips,vertices,normals,,extras] = counts;
+  if (!strips || strips !== extras || (normals && normals !== vertices)) return;
+  let total=0;
+  for (let i=0; i<strips; i++) {
+    const n = word(v,starts[0]+4*i);
+    if (n<3 || word(v,starts[4]+4*i) !== 2*n-2) return;
+    total += n;
+  }
+  if (total !== vertices) return;
+  return { end:pos, strips, lengths:starts[0], points:starts[1], vertices };
+}
+
+function mesh(bytes,start,end,count) {
+  const v = view(bytes), tables=[];
+  let vertices=0, indices=0;
+  for (let i=start; i+96<=end && tables.length!==count; i++) {
+    if (bytes[i]!==4 || word(v,i)!==4) continue;
+    const t = table(v,i,end);
+    if (!t) continue;
+    check(tables.length < 250000);
+    tables.push(t);
+    vertices += t.vertices;
+    indices += 3*(t.vertices-2*t.strips);
+    i = t.end-1;
+  }
+  if (!indices || (count && tables.length !== count)) return;
+  check(indices <= 24000000);
+  const points = new Float32Array(vertices*3), faces = new Uint32Array(indices);
+  let vertex=0, at=0;
+  for (const t of tables) {
+    for (let i=0; i<t.vertices*3; i++) {
+      const value = v.getFloat32(t.points+4*i,true);
+      check(Math.abs(value) < 1e8);
+      points[vertex*3+i] = value;
+    }
+    for (let j=0; j<t.strips; j++) {
+      const n = word(v,t.lengths+j*4);
+      for (let k=0; k<n-2; k++) {
+        faces[at++] = vertex+k;
+        faces[at++] = vertex+k+1+(k&1);
+        faces[at++] = vertex+k+2-(k&1);
+      }
+      vertex += n;
+    }
+  }
+  return { points, indices:faces };
+}
+
+function marker(b,i) { return b[i]===255 && b[i+1]===254 && b[i+2]===255; }
+function string(b,i) {
+  const v = view(b);
+  check(marker(b,i));
+  let n = b[i+3], start = i+4;
+  if (n===255) {
+    n = v.getUint16(start,true); start+=2;
+    if (n===65535) { n=word(v,start); start+=4; }
+  }
+  const end = start+2*n;
+  check(n<=4096 && end<=b.length);
+  return { value:utf16.decode(b.subarray(start,end)), end };
+}
+
+// Older saves interleave instance paths and local-space strips in DisplayLists.
+// Repeated placements of the same model/configuration may share one mesh.
+function displayLists(bytes,parts) {
+  const paths = new Map(parts.map(p => [p.path,p]));
+  const shared = new Map(), ambiguous = new Set();
+  let active, start=0;
+  function finish(end) {
+    if (!active) return;
+    const geometry = mesh(bytes,start,end);
+    if (!geometry) return;
+    active.geometry = geometry;
+    if (shared.has(active.model)) ambiguous.add(active.model);
+    shared.set(active.model,geometry);
+  }
+  for (let i=0; i<bytes.length-4; i++) {
+    if (!marker(bytes,i)) continue;
+    let name;
+    try { name = string(bytes,i); } catch { continue; }
+    if (!name.value.includes("@") || !/-\d+@/.test(name.value)) continue;
+    finish(i);
+    active = paths.get(name.value);
+    start = name.end;
+    i = start-1;
+  }
+  finish(bytes.length);
+  for (const p of parts) if (!ambiguous.has(p.model)) p.geometry ??= shared.get(p.model);
+}
+// Newer files have a component directory. Resolve aliases by the saved 64-bit
+// identity, then scan each named chunk once for (index,identity) records.
+async function chunks(read, dir, parts) {
+  const v = view(dir), count = word(v,8);
+  check(word(v,0)===2 && count<=20000);
+  const names = new Map(), ids = new Map(), groups = new Map();
+  let seq, pos=12;
+  for (let i=0; i<count; i++) {
+    while (pos<dir.length && (!marker(dir,pos) || (i && word(v,pos-4)!==seq))) pos++;
+    check(pos<dir.length);
+    seq = word(v,pos-4)+1;
+    const name = string(dir,pos);
+    const alias = v.getBigUint64(name.end+12,true), id = v.getBigUint64(name.end+20,true);
+    pos = name.end+28;
+    for (let j=0; j<4 && !marker(dir,pos); j++) pos+=8;
+    const chunk = string(dir,pos);
+    const entry = { alias, id, index:word(v,chunk.end), chunk:chunk.value };
+    names.set(name.value,entry); ids.set(id,entry);
+    pos = chunk.end+4;
+    if (entry.chunk) {
+      if (!groups.has(entry.chunk)) groups.set(entry.chunk,new Map());
+      groups.get(entry.chunk).set(entry.index,entry);
+    }
+  }
+  for (const [name,group] of groups) {
+    const b = await read("FaceTessellations/"+name);
+    if (!b) continue;
+    const data=view(b), records=[];
+    for (let i=0; i+16<=b.length; i++) {
+      const e = group.get(word(data,i));
+      if (!e || e.id!==data.getBigUint64(i+4,true)) continue;
+      if (e.seen) e.duplicate=true;
+      e.seen=true;
+      records.push({ entry:e, start:i, count:word(data,i+12) });
+      check(records.length<=40000);
+      i+=15;
+    }
+    records.forEach(({entry,start,count},i) => {
+      if (!entry.duplicate && count && count<=250000)
+        entry.geometry = mesh(b,start+16,records[i+1]?.start ?? b.length,count);
+    });
+  }
+  for (const part of parts) {
+    let entry = names.get(part.path);
+    for (let j=0; j<32 && entry && !entry.chunk; j++) entry = ids.get(entry.alias);
+    part.geometry = entry?.geometry;
+  }
+}
+
+export async function readSolidWorks(bytes,ext) {
+  const read = streams(bytes);
+  let failure;
+  try {
+    if (ext==="sldprt") {
+      for (const name of ["Contents/DisplayLists","FaceTessellations"]) {
+        const b = await read(name);
+        const geometry = b && mesh(b,0,b.length);
+        if (geometry) return { parts:[{geometry,number:1,matrix:identity}], missing:0 };
+      }
+    } else {
+      const tree = instances(await read("swXmlContents/COMPINSTANCETREE",16<<20));
+      const dir = await read("FaceTessellations/Directory",16<<20);
+      if (dir) await chunks(read,dir,tree.parts);
+      else {
+        const list = await read("Contents/DisplayLists");
+        if (list) displayLists(list,tree.parts);
+      }
+      const parts = tree.parts.filter(p => p.geometry);
+      if (parts.length) return { parts, missing:tree.missing+tree.parts.length-parts.length, configuration:tree.configuration };
+    }
+  } catch (error) {
+    // A bad or unsupported geometry record need not invalidate the separate saved picture.
+    failure = error;
+  }
+  const picture = await read("PreviewPNG",16<<20);
+  if (!picture && failure) throw failure;
+  check(picture?.length >= 33);
+  const png = view(picture);
+  check(png.getUint32(0)===0x89504e47 && png.getUint32(4)===0x0d0a1a0a &&
+    png.getUint32(12)===0x49484452 && png.getUint32(16)*png.getUint32(20)<=16000000);
+  return { picture };
+}

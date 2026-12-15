@@ -191,7 +191,8 @@ internal sealed class FontResolver(string? drawingFolder)
     {
         try
         {
-            if (Path.IsPathFullyQualified(given) && File.Exists(given)) return given;
+            // An in-memory preview has no trusted drawing folder. Never follow a supplied path there.
+            if (drawingFolder is not null && Path.IsPathFullyQualified(given) && File.Exists(given)) return given;
             if (drawingFolder is not null)
             {
                 foreach (var folder in new[] { drawingFolder, Path.Combine(drawingFolder, "Fonts") })

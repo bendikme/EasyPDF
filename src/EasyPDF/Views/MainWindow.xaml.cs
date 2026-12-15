@@ -447,7 +447,7 @@ public partial class MainWindow : Window
     {
         var dialog = new Microsoft.Win32.OpenFileDialog
         {
-            Filter = $"{Strings.Open_Filter_Supported}|*.pdf;*.dwg;*.dxf|{Strings.Open_Filter_Pdf}|*.pdf|{Strings.Open_Filter_Drawings}|*.dwg;*.dxf|{Strings.Open_Filter_All}|*.*",
+            Filter = $"{Strings.Open_Filter_Supported}|*.pdf;*.dwg;*.dxf;{Program.ModelFilter}|{Strings.Open_Filter_Models}|{Program.ModelFilter}|{Strings.Open_Filter_Pdf}|*.pdf|{Strings.Open_Filter_Drawings}|*.dwg;*.dxf|{Strings.Open_Filter_All}|*.*",
             Multiselect = true,
             CheckFileExists = true,
             Title = Strings.Open_Dialog_Title,
@@ -789,7 +789,7 @@ public partial class MainWindow : Window
         var files = DroppedFiles(e);
         e.Handled = true;
         for (var i = 0; i < files.Length; i++) _app.Open(files[i], i == 0 ? this : null);
-        Activate();
+        if (files.Length == 0 || !Program.IsModel(files[^1])) Activate();
     }
 
     // ===================================================================== lifetime

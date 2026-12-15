@@ -439,7 +439,7 @@ internal static class DrawingChecks
 
     private static void PdfLeavesReaderUnloaded()
     {
-        static bool Loaded() => AppDomain.CurrentDomain.GetAssemblies().Any(a => a.GetName().Name is "EasyPDF.Cad" or "ACadSharp");
+        static bool Loaded() => AppDomain.CurrentDomain.GetAssemblies().Any(a => a.GetName().Name is "EasyPDF.Cad" or "ACadSharp" or "Microsoft.Web.WebView2.Core" or "Microsoft.Web.WebView2.Wpf");
         Check(!Loaded(), "the drawing reader was loaded before any check opened a drawing");
         foreach (var name in new[] { "links.pdf", "other.pdf", "encrypted.pdf", "notpdf.pdf" })
         {

@@ -117,4 +117,18 @@
     </ItemGroup>
   </Target>
 
+  <!-- Nothing from WebView2 is constructed on the PDF path. The preview ships offline. -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4191.47" />
+    <PreviewSource Include="../ModelPreview/*.js;../ModelPreview/*.json;../ModelPreview/*.html;../ModelPreview/license.*.txt" />
+  </ItemGroup>
+  <Target Name="BuildPreview" BeforeTargets="IncludePreview" Inputs="@(PreviewSource)" Outputs="../ModelPreview/dist/viewer.js;../ModelPreview/dist/solidworks.js">
+    <Exec WorkingDirectory="../ModelPreview" Command="npm ci --ignore-scripts --no-audit --no-fund &amp;&amp; npm run build" />
+  </Target>
+  <Target Name="IncludePreview" BeforeTargets="PrepareForBuild">
+    <ItemGroup>
+      <PreviewFile Include="../ModelPreview/dist/*" />
+      <Content Include="@(PreviewFile)" Link="ModelPreview/%(PreviewFile.Filename)%(PreviewFile.Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
 </Project>

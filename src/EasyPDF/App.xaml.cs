@@ -114,7 +114,7 @@ public partial class App : Application
 
         for (var i = 0; i < _files.Length; i++) Open(_files[i], null);
         // Nothing could be opened at all (every file missing): still show a window to say so in.
-        if (!DocumentWindows.Any()) OpenEmptyWindow(null);
+        if (Windows.Count == 0) OpenEmptyWindow(null);
     }
 
     protected override void OnExit(ExitEventArgs e)
@@ -172,7 +172,7 @@ public partial class App : Application
         settings.Settings.ReopenAfterUpdate = null;
         settings.Save();
         foreach (var file in files) Open(file, null);
-        return DocumentWindows.Any();
+        return Windows.Count > 0;
     }
 
     /// <summary>Another launch handed over its command line. Runs on the pipe thread.</summary>
@@ -233,6 +233,12 @@ public partial class App : Application
             return;
         }
 
+        if (Program.IsModel(fullPath))
+        {
+            OpenModelWindow(fullPath);
+            return;
+        }
+
         // A window that shows the file, or is still opening it, is the one: what was to follow the
         // opening waits for it there.
         var existing = DocumentWindows.FirstOrDefault(w => w.Shows(fullPath));
@@ -262,6 +268,14 @@ public partial class App : Application
             StartupTrace.Mark("window-shown");
         }
         BringForward(window);
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private void OpenModelWindow(string path)
+    {
+        var existing = Windows.OfType<ModelWindow>().FirstOrDefault(w => string.Equals(w.FilePath, path, StringComparison.OrdinalIgnoreCase));
+        if (existing is not null) BringForward(existing);
+        else new ModelWindow(path).Show();
     }
 
     private static async Task OpenIn(MainWindow window, string path, Task<OpenResult>? preopened, Action<MainWindow>? opened)

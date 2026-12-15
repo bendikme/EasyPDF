@@ -427,6 +427,15 @@ The details are in {1}.</value>
   <data name="Model_Reading" xml:space="preserve">
     <value>Reading the 3D model…</value>
   </data>
+  <data name="Model_Saved" xml:space="preserve">
+    <value>Saved 3D view</value>
+  </data>
+  <data name="Model_Partial" xml:space="preserve">
+    <value>Incomplete 3D view. Missing components: {0}.</value>
+  </data>
+  <data name="Model_Picture" xml:space="preserve">
+    <value>Saved SolidWorks image. Open a STEP export for 3D.</value>
+  </data>
   <data name="Model_Failed" xml:space="preserve">
     <value>The 3D model could not be read.</value>
   </data>
@@ -470,7 +479,10 @@ The details are in {1}.</value>
     <value>All files (*.*)</value>
   </data>
   <data name="Open_Filter_Supported" xml:space="preserve">
-    <value>PDF documents and drawings (*.pdf, *.dwg, *.dxf)</value>
+    <value>PDF documents, drawings and 3D models</value>
+  </data>
+  <data name="Open_Filter_Models" xml:space="preserve">
+    <value>3D models (STEP, IFC, IGES, BREP, SolidWorks)</value>
   </data>
   <data name="Open_Filter_Drawings" xml:space="preserve">
     <value>AutoCAD drawings (*.dwg, *.dxf)</value>

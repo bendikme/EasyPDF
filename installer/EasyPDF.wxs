@@ -143,12 +143,35 @@
       <RegistryValue Root="HKCU" Key="Software\Classes\.dxf\OpenWithProgids" Name="EasyPDF.Drawing"
                      Type="string" Value="" />
 
+      <RegistryKey Root="HKCU" Key="Software\Classes\EasyPDF.Model">
+        <RegistryValue Type="string" Value="3D Model" />
+        <RegistryKey Key="shell\open\command">
+          <RegistryValue Type="string" Value="&quot;[INSTALLFOLDER]EasyPDF.exe&quot; &quot;%1&quot;" />
+        </RegistryKey>
+      </RegistryKey>
+      <RegistryValue Root="HKCU" Key="Software\Classes\.step\OpenWithProgids" Name="EasyPDF.Model" Type="string" Value="" />
+      <RegistryValue Root="HKCU" Key="Software\Classes\.stp\OpenWithProgids" Name="EasyPDF.Model" Type="string" Value="" />
+      <RegistryValue Root="HKCU" Key="Software\Classes\.ifc\OpenWithProgids" Name="EasyPDF.Model" Type="string" Value="" />
+      <RegistryValue Root="HKCU" Key="Software\Classes\.iges\OpenWithProgids" Name="EasyPDF.Model" Type="string" Value="" />
+      <RegistryValue Root="HKCU" Key="Software\Classes\.igs\OpenWithProgids" Name="EasyPDF.Model" Type="string" Value="" />
+      <RegistryValue Root="HKCU" Key="Software\Classes\.brep\OpenWithProgids" Name="EasyPDF.Model" Type="string" Value="" />
+      <RegistryValue Root="HKCU" Key="Software\Classes\.sldasm\OpenWithProgids" Name="EasyPDF.Model" Type="string" Value="" />
+      <RegistryValue Root="HKCU" Key="Software\Classes\.sldprt\OpenWithProgids" Name="EasyPDF.Model" Type="string" Value="" />
+
       <RegistryKey Root="HKCU" Key="Software\Classes\Applications\EasyPDF.exe">
         <RegistryValue Name="FriendlyAppName" Type="string" Value="EasyPDF" />
         <RegistryKey Key="SupportedTypes">
           <RegistryValue Name=".pdf" Type="string" Value="" />
           <RegistryValue Name=".dwg" Type="string" Value="" />
           <RegistryValue Name=".dxf" Type="string" Value="" />
+          <RegistryValue Name=".step" Type="string" Value="" />
+          <RegistryValue Name=".stp" Type="string" Value="" />
+          <RegistryValue Name=".ifc" Type="string" Value="" />
+          <RegistryValue Name=".iges" Type="string" Value="" />
+          <RegistryValue Name=".igs" Type="string" Value="" />
+          <RegistryValue Name=".brep" Type="string" Value="" />
+          <RegistryValue Name=".sldasm" Type="string" Value="" />
+          <RegistryValue Name=".sldprt" Type="string" Value="" />
         </RegistryKey>
         <RegistryKey Key="DefaultIcon">
           <RegistryValue Type="string" Value="&quot;[INSTALLFOLDER]EasyPDF.exe&quot;,0" />
@@ -166,6 +189,14 @@
           <RegistryValue Name=".pdf" Type="string" Value="EasyPDF.Document" />
           <RegistryValue Name=".dwg" Type="string" Value="EasyPDF.Drawing" />
           <RegistryValue Name=".dxf" Type="string" Value="EasyPDF.Drawing" />
+          <RegistryValue Name=".step" Type="string" Value="EasyPDF.Model" />
+          <RegistryValue Name=".stp" Type="string" Value="EasyPDF.Model" />
+          <RegistryValue Name=".ifc" Type="string" Value="EasyPDF.Model" />
+          <RegistryValue Name=".iges" Type="string" Value="EasyPDF.Model" />
+          <RegistryValue Name=".igs" Type="string" Value="EasyPDF.Model" />
+          <RegistryValue Name=".brep" Type="string" Value="EasyPDF.Model" />
+          <RegistryValue Name=".sldasm" Type="string" Value="EasyPDF.Model" />
+          <RegistryValue Name=".sldprt" Type="string" Value="EasyPDF.Model" />
         </RegistryKey>
       </RegistryKey>
       <RegistryValue Root="HKCU" Key="Software\RegisteredApplications" Name="EasyPDF"

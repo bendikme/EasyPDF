@@ -3,6 +3,12 @@
 What changed in each release of EasyPDF. The release workflow puts a version's section in the
 notes of its GitHub release, so every version tagged needs one here.
 
+## 1.4.0 - 2026-12-15
+
+- Open STEP, IFC, IGES and BREP files in a separate 3D window. Drag to rotate, right-drag to pan, scroll to zoom and press Home to fit.
+- Preview SolidWorks assemblies and parts from their saved graphics. EasyPDF flags missing components and shows the saved picture when it cannot read 3D geometry. For a complete view, open a STEP export of the resolved assembly.
+- Model files stay on your computer. The viewer uses WebView2 and WebGL 2 and loads only when you open a model.
+
 ## 1.3.0 - 2026-12-08
 
 - AutoCAD drawings: text in SHX fonts (txt, simplex, romans, isocp and the rest) is drawn in

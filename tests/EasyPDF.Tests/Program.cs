@@ -23,6 +23,19 @@ public static partial class Program
     internal static string Fixtures = null!;
     internal static string Temp = null!;
 
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static int Preview(string path)
+    {
+        App.Open(path, null);
+        var window = App.Windows.OfType<ModelWindow>().Single();
+        var view = (Microsoft.Web.WebView2.Wpf.WebView2)window.Content;
+        PumpUntil(() => view.CoreWebView2 != null, "WebView2");
+        PumpUntil(() => Await(view.ExecuteScriptAsync("document.querySelector('button')?.hidden === false")) == "true", "model preview", 30000);
+        Console.WriteLine("Model controls ready: " + Path.GetFileName(path) + " " +
+            Await(view.ExecuteScriptAsync("document.querySelector('span').textContent")));
+        return 0;
+    }
+
     [STAThread]
     private static int Main(string[] args)
     {
@@ -54,6 +67,7 @@ public static partial class Program
 
         try
         {
+            if (args is ["--preview", var path]) return Preview(path);
             if (args is ["--write-icon", var iconPath]) return Tools.WriteIcon(iconPath);
             if (args is ["--write-big", var bigPath]) { BigPdfWriter.Write(bigPath, 2000, needles: [499, 1499]); return 0; }
             if (args.Length > 0 && args[0] == "--screenshot") return Tools.Screenshots(args.Skip(1).ToArray());
