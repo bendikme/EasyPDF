@@ -170,6 +170,12 @@ public partial class MainWindow
 
             if (result.Document is { } fresh)
             {
+                if (silent ? HasPendingEdits : !CanLeaveDocument())
+                {
+                    await fresh.CloseAsync().ConfigureAwait(true);
+                    if (silent) ShowToast(Strings.Edit_Changed);
+                    return;
+                }
                 _reloadAttempt = 0;
                 ShowDocument(fresh, state, reload: true);
                 return;

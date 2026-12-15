@@ -658,4 +658,76 @@ The details are in {1}.</value>
   <data name="Time_DateYearFormat" xml:space="preserve">
     <value>MMM d, yyyy</value>
   </data>
+  <data name="Edit_Mode" xml:space="preserve">
+    <value>Edit</value>
+  </data>
+  <data name="Edit_Tip" xml:space="preserve">
+    <value>Edit PDF (Ctrl+E)</value>
+  </data>
+  <data name="Edit_Pen" xml:space="preserve">
+    <value>Pen</value>
+  </data>
+  <data name="Edit_PenTip" xml:space="preserve">
+    <value>Drag to draw on the page</value>
+  </data>
+  <data name="Edit_Highlight" xml:space="preserve">
+    <value>Highlight</value>
+  </data>
+  <data name="Edit_HighlightTip" xml:space="preserve">
+    <value>Drag across an area to highlight it</value>
+  </data>
+  <data name="Edit_Text" xml:space="preserve">
+    <value>Text</value>
+  </data>
+  <data name="Edit_TextTip" xml:space="preserve">
+    <value>Click the page to add text</value>
+  </data>
+  <data name="Edit_AddText" xml:space="preserve">
+    <value>Add text</value>
+  </data>
+  <data name="Edit_Undo" xml:space="preserve">
+    <value>Undo (Ctrl+Z)</value>
+  </data>
+  <data name="Edit_Redo" xml:space="preserve">
+    <value>Redo (Ctrl+Y)</value>
+  </data>
+  <data name="Edit_Save" xml:space="preserve">
+    <value>Save a copy</value>
+  </data>
+  <data name="Edit_Saving" xml:space="preserve">
+    <value>Saving…</value>
+  </data>
+  <data name="Edit_Saved" xml:space="preserve">
+    <value>Saved {0}</value>
+  </data>
+  <data name="Edit_Suffix" xml:space="preserve">
+    <value>edited</value>
+  </data>
+  <data name="Edit_Done" xml:space="preserve">
+    <value>Done</value>
+  </data>
+  <data name="Edit_DiscardTitle" xml:space="preserve">
+    <value>Discard unsaved edits?</value>
+  </data>
+  <data name="Edit_DiscardMessage" xml:space="preserve">
+    <value>Cancel and use Ctrl+S to save a copy first.</value>
+  </data>
+  <data name="Edit_Discard" xml:space="preserve">
+    <value>Discard</value>
+  </data>
+  <data name="Edit_Original" xml:space="preserve">
+    <value>Choose a different file to keep the original intact.</value>
+  </data>
+  <data name="Edit_Changed" xml:space="preserve">
+    <value>The original file has changed. Restore the original before saving your edits.</value>
+  </data>
+  <data name="Edit_Failed" xml:space="preserve">
+    <value>Could not save the edited PDF.</value>
+  </data>
+  <data name="Edit_Protected" xml:space="preserve">
+    <value>This PDF does not allow comments.</value>
+  </data>
+  <data name="Edit_Update" xml:space="preserve">
+    <value>Save or discard your edits before restarting EasyPDF.</value>
+  </data>
 </root>

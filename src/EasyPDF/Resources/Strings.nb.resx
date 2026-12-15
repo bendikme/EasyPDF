@@ -658,4 +658,76 @@ Detaljene står i {1}.</value>
   <data name="Time_DateYearFormat" xml:space="preserve">
     <value>d. MMM yyyy</value>
   </data>
+  <data name="Edit_Mode" xml:space="preserve">
+    <value>Rediger</value>
+  </data>
+  <data name="Edit_Tip" xml:space="preserve">
+    <value>Rediger PDF (Ctrl+E)</value>
+  </data>
+  <data name="Edit_Pen" xml:space="preserve">
+    <value>Penn</value>
+  </data>
+  <data name="Edit_PenTip" xml:space="preserve">
+    <value>Dra for å tegne på siden</value>
+  </data>
+  <data name="Edit_Highlight" xml:space="preserve">
+    <value>Marker</value>
+  </data>
+  <data name="Edit_HighlightTip" xml:space="preserve">
+    <value>Dra over et område for å markere det</value>
+  </data>
+  <data name="Edit_Text" xml:space="preserve">
+    <value>Tekst</value>
+  </data>
+  <data name="Edit_TextTip" xml:space="preserve">
+    <value>Klikk på siden for å legge til tekst</value>
+  </data>
+  <data name="Edit_AddText" xml:space="preserve">
+    <value>Legg til tekst</value>
+  </data>
+  <data name="Edit_Undo" xml:space="preserve">
+    <value>Angre (Ctrl+Z)</value>
+  </data>
+  <data name="Edit_Redo" xml:space="preserve">
+    <value>Gjør om (Ctrl+Y)</value>
+  </data>
+  <data name="Edit_Save" xml:space="preserve">
+    <value>Lagre en kopi</value>
+  </data>
+  <data name="Edit_Saving" xml:space="preserve">
+    <value>Lagrer…</value>
+  </data>
+  <data name="Edit_Saved" xml:space="preserve">
+    <value>Lagret {0}</value>
+  </data>
+  <data name="Edit_Suffix" xml:space="preserve">
+    <value>redigert</value>
+  </data>
+  <data name="Edit_Done" xml:space="preserve">
+    <value>Ferdig</value>
+  </data>
+  <data name="Edit_DiscardTitle" xml:space="preserve">
+    <value>Forkaste ulagrede endringer?</value>
+  </data>
+  <data name="Edit_DiscardMessage" xml:space="preserve">
+    <value>Avbryt og bruk Ctrl+S for å lagre en kopi først.</value>
+  </data>
+  <data name="Edit_Discard" xml:space="preserve">
+    <value>Forkast</value>
+  </data>
+  <data name="Edit_Original" xml:space="preserve">
+    <value>Velg en annen fil for å beholde originalen.</value>
+  </data>
+  <data name="Edit_Changed" xml:space="preserve">
+    <value>Originalfilen er endret. Gjenopprett originalen før du lagrer endringene.</value>
+  </data>
+  <data name="Edit_Failed" xml:space="preserve">
+    <value>Kunne ikke lagre den redigerte PDF-filen.</value>
+  </data>
+  <data name="Edit_Protected" xml:space="preserve">
+    <value>Denne PDF-filen tillater ikke kommentarer.</value>
+  </data>
+  <data name="Edit_Update" xml:space="preserve">
+    <value>Lagre eller forkast endringene før du starter EasyPDF på nytt.</value>
+  </data>
 </root>

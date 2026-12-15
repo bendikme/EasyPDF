@@ -42,7 +42,7 @@ internal static unsafe class EngineChecks
         ("A file over 2 GB and over 4 GB opens, renders and has its links", HugeFiles),
     ];
 
-    private static byte[] Render(PdfDocument doc, int page, int pageWidth, int pageHeight, int rotation, int x, int y, int w, int h)
+    internal static byte[] Render(PdfDocument doc, int page, int pageWidth, int pageHeight, int rotation, int x, int y, int w, int h)
     {
         return PdfEngine.Instance.Invoke(() =>
         {

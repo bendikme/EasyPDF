@@ -410,6 +410,7 @@ public sealed partial class PdfView
             RequestPageInfo(page, JobPriority.PageInfo);
         }
 
+        DrawEdits(dc, layout, page);
         DrawFlash(dc, layout, page);
     }
 

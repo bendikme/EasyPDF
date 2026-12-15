@@ -3,6 +3,12 @@
 What changed in each release of EasyPDF. The release workflow puts a version's section in the
 notes of its GitHub release, so every version tagged needs one here.
 
+## 1.5.0 - 2026-12-15
+
+- Click the pencil or press Ctrl+E to draw, highlight an area or add a text note. Press Esc to return to reading. Existing PDF text stays unchanged.
+- Undo and redo marks across pages with Ctrl+Z and Ctrl+Y. EasyPDF asks before discarding unsaved edits.
+- Press Ctrl+S to save a separate PDF with printable annotations. The original stays untouched. EasyPDF respects comment permissions and keeps password protection on the copy.
+
 ## 1.4.0 - 2026-12-15
 
 - Open STEP, IFC, IGES and BREP files in a separate 3D window. Drag to rotate, right-drag to pan, scroll to zoom and press Home to fit.

@@ -59,6 +59,12 @@ public partial class MainWindow : Window
             };
             ContentRendered += (_, _) => StartupTrace.Mark("window-rendered");
         }
+        View.EditsChanged += UpdateEditBar;
+        View.RequestNote = () =>
+        {
+            var dialog = new NoteDialog { Owner = this };
+            return dialog.ShowDialog() == true ? dialog.Note.Text : null;
+        };
         View.LinkHovered += OnLinkHovered;
         View.LinkActivated += OnLinkActivated;
         View.History.Changed += (_, _) => UpdateViewState();
@@ -161,6 +167,11 @@ public partial class MainWindow : Window
                 return false;
             }
 
+            if (!CanLeaveDocument())
+            {
+                await document.CloseAsync().ConfigureAwait(true);
+                return false;
+            }
             _password = password;
             FileAvailability.Report(fullPath, Availability.Present);
             state ??= RememberedState(fullPath, document) ?? new ViewState(0, 0, DefaultGrid is { PerSheet: > 1 } ? ZoomMode.FitPage : ZoomMode.FitWidth, 1, 0, DefaultGrid);
@@ -282,7 +293,7 @@ public partial class MainWindow : Window
     /// <summary>Back to the start page: no document.</summary>
     public void CloseDocument()
     {
-        if (_document is not { } document) return;
+        if (_document is not { } document || !CanLeaveDocument()) return;
         RememberDocument();
         EndSearch(clearText: true);
         CloseModel();
@@ -673,6 +684,10 @@ public partial class MainWindow : Window
             (Key.O, true, false, false) => Do(ShowOpenDialog),
             (Key.N, true, false, false) => Do(() => _app.OpenEmptyWindow(this)),
             (Key.W, true, false, false) => Do(Close),
+            (Key.E, true, false, false) when HasDocument => Do(ToggleEditing),
+            (Key.S, true, false, false) when HasDocument => Do(SaveCopy),
+            (Key.Z, true, false, false) when !inText && View.CanUndo => Do(View.UndoEdit),
+            (Key.Y, true, false, false) or (Key.Z, true, true, false) when !inText && View.CanRedo => Do(View.RedoEdit),
             (Key.P, true, false, false) when HasDocument => Do(Print),
             (Key.F, true, false, false) when HasDocument => Do(FocusSearch),
             (Key.G, true, false, false) when HasDocument => Do(FocusPageBox),
@@ -683,6 +698,7 @@ public partial class MainWindow : Window
             (Key.F5, false, false, false) when HasDocument => Do(() => _ = Reload()),
             (Key.F11, false, false, false) when HasDocument => Do(ToggleFullScreen),
             (Key.Escape, false, false, false) when IsModelShown && !inText => Do(CloseModel),
+            (Key.Escape, false, false, false) when View.Tool is not null && !inText => Do(ToggleEditing),
             (Key.Escape, false, false, false) when _fullScreen => Do(ExitFullScreen),
             (Key.Left, false, false, true) when HasDocument => Do(View.GoBack),
             (Key.Right, false, false, true) when HasDocument => Do(View.GoForward),
@@ -798,6 +814,7 @@ public partial class MainWindow : Window
     {
         base.OnClosing(e);
         if (e.Cancel) return;
+        if (!CanLeaveDocument()) { e.Cancel = true; return; }
         try
         {
             RememberDocument();

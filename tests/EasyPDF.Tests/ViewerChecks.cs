@@ -16,6 +16,8 @@ internal static class ViewerChecks
 {
     public static IEnumerable<(string, Action)> All() =>
     [
+        ("Edit mode respects PDF permissions and keeps password protection", EditPermissions),
+        ("Edit mode previews, undoes, saves and prints annotations", EditMode),
         ("A document opens, renders and fills in the header", OpensAndRenders),
         ("Hovering a link shows where it goes", HoverShowsTarget),
         ("Internal links jump to their place; Back and Forward return", InternalLinks),
@@ -929,6 +931,124 @@ internal static class ViewerChecks
         Equal(window.ThumbnailList.SelectedIndex, 2, $"the strip follows the page (current page {window.PageView.CurrentPage}, {window.PageView.DescribeScreen()})");
     }
 
+    private static void EditPermissions()
+    {
+        var reader = Open("encrypted.pdf", "secret");
+        try { Check(!reader.CanAnnotate, "reader may print and copy but not annotate"); }
+        finally { Await(reader.CloseAsync()); }
+
+        var owner = Open("encrypted.pdf", "owner-secret");
+        var path = Path.Combine(Temp, "edited-encrypted.pdf");
+        try
+        {
+            Check(owner.CanAnnotate, "owner may annotate");
+            Await(owner.SaveEditsAsync(path, [new PageEdit(0, EditTool.Highlight, [new Point(60, 50), new Point(180, 80)])]));
+        }
+        finally { Await(owner.CloseAsync()); }
+        Equal(Await(PdfDocument.OpenAsync(path)).Failure, EasyPDF.Pdf.OpenFailure.PasswordRequired, "copy still requires a password");
+        var copy = Open(path, "secret");
+        try
+        {
+            Check(!copy.CanAnnotate, "permissions preserved");
+            var pixels = EngineChecks.Render(copy, 0, 612, 792, 0, 65, 55, 5, 5);
+            Check(pixels[0] < 230 && pixels[2] > 245, "highlight on the protected copy");
+        }
+        finally { Await(copy.CloseAsync()); }
+    }
+
+    private static void EditMode()
+    {
+        static void Press(System.Windows.Controls.Button button) =>
+            button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+
+        var source = Path.Combine(Temp, "source.pdf");
+        File.Copy(Fixture("mixed.pdf"), source);
+        var output = Path.Combine(Temp, "edited.pdf");
+        var window = ShowWindow(source);
+        var view = window.PageView;
+        MainWindow.ConfirmPrompt = _ => true;
+        Press(window.EditButton);
+        Pump(30);
+        Check(window.EditBar.IsVisible && view.Tool == EditTool.Pen, "the pencil enables drawing");
+        var start = view.ViewPointOf(0, 0.15, 0.2);
+        var end = view.ViewPointOf(0, 0.35, 0.2);
+        Check(view.PointerDown(start, 1, false), "pen captures");
+        view.PointerMove(view.ViewPointOf(0, 0.25, 0.25));
+        view.PointerUp(end);
+        Press(window.HighlightButton);
+        view.PointerDown(start, 1, false);
+        view.PointerUp(end);
+        var swipe = view.SnapshotEdits()[^1];
+        Check(swipe.Tool == EditTool.Highlight && swipe.Points[1].Y > swipe.Points[0].Y, "a straight swipe highlights a line");
+        view.UndoEdit();
+        view.PointerDown(view.ViewPointOf(0, 0.4, 0.14), 1, false);
+        view.PointerUp(view.ViewPointOf(0, 0.1, 0.1));
+        Press(window.TextButton);
+        view.RequestNote = () => "Blåbær Ø 123";
+        view.PointerDown(view.ViewPointOf(0, 0.1, 0.3), 1, false);
+        Check(view.HasUnsavedEdits && window.SaveCopyButton.IsEnabled, "dirty after adding marks");
+        Press(window.UndoButton);
+        Equal(view.SnapshotEdits().Length, 2, "undo");
+        Press(window.RedoButton);
+        Equal(view.SnapshotEdits().Length, 3, "redo");
+
+        view.Rotate(1);
+        view.GoToPage(2);
+        view.PointerDown(view.ViewPointOf(2, 0.1, 0.3), 1, false);
+        Equal(view.SnapshotEdits()[^1].Page, 2, "placement on rotated page");
+        Press(window.EditButton);
+        Check(view.Tool is null && view.HasUnsavedEdits, "leaving edit mode keeps edits");
+        MainWindow.ConfirmPrompt = _ => false;
+        try
+        {
+            window.CloseDocument();
+            Check(window.HasDocument, "declining discard keeps the file open");
+            Await(window.Reload(silent: true));
+            Check(view.HasUnsavedEdits, "a watcher reload cannot discard edits");
+            try
+            {
+                Await(window.SaveCopyAsync(source));
+                Check(false, "saving over the source should fail");
+            }
+            catch (IOException) { }
+            Check(view.HasUnsavedEdits && window.SaveCopyButton.IsEnabled, "can retry a failed save");
+        }
+        finally { MainWindow.ConfirmPrompt = _ => true; }
+
+        var saving = window.SaveCopyAsync(output);
+        view.UndoEdit();
+        Await(saving);
+        Check(view.HasUnsavedEdits, "edits made while saving are still unsaved");
+        view.RedoEdit();
+        Check(!view.HasUnsavedEdits, "saved snapshot is clean");
+        view.UndoEdit();
+        Check(view.HasUnsavedEdits, "undo after save is dirty");
+        view.RedoEdit();
+        Check(!view.HasUnsavedEdits, "redo back to saved snapshot is clean");
+        Check(File.ReadAllBytes(source).SequenceEqual(File.ReadAllBytes(Fixture("mixed.pdf"))), "original unchanged");
+        var saved = Open(output);
+        var print = Open(source);
+        try
+        {
+            Equal(saved.PageCount, 5, "all pages kept");
+            var pixels = EngineChecks.Render(saved, 0, 612, 792, 0, 0, 0, 612, 792);
+            var yellow = (90 * 612 + 120) * 4;
+            Check(pixels[yellow] < 230 && pixels[yellow + 2] > 245, "yellow highlight visible");
+            Check(Enumerable.Range(156, 8).Any(y => pixels[(y * 612 + 94) * 4 + 1] < 150), "red ink visible");
+            Check(EngineChecks.Render(saved, 0, 612, 792, 0, 62, 236, 96, 22).Any(b => b < 80), "text visible");
+            Check(EngineChecks.Render(saved, 2, 792, 612, 0, 80, 183, 96, 22).Any(b => b < 80), "text on rotated page");
+            Await(print.ApplyPrintEditsAsync(view.SnapshotEdits()));
+            Check(pixels.SequenceEqual(EngineChecks.Render(print, 0, 612, 792, 0, 0, 0, 612, 792)), "print copy matches saved page");
+        }
+        finally
+        {
+            Await(saved.CloseAsync());
+            Await(print.CloseAsync());
+        }
+        window.CloseDocument();
+        Check(!view.CanUndo && !view.CanRedo && !window.EditBar.IsVisible, "no history leaks to next file");
+    }
+
     private static void HeaderFolds()
     {
         var window = ShowWindow("links.pdf", 1300);
@@ -1029,6 +1149,7 @@ internal static class ViewerChecks
                 new NoticeDialog("Title", "Message").Close();
                 new ConfirmDialog("Title", "Message", "https://example.com", "Open").Close();
                 new PasswordDialog("file.pdf", wrongBefore: true).Close();
+                new NoteDialog().Close();
             }
             finally
             {

@@ -403,6 +403,7 @@
     <Grid x:Name="RootGrid" Background="{DynamicResource BackgroundBrush}">
         <Grid.RowDefinitions>
             <RowDefinition x:Name="HeaderRow" Height="44" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
@@ -599,6 +600,13 @@
                             <views:IconPath Width="16" Height="16" Data="{StaticResource GeoRotate}" StrokeThickness="1.6" />
                         </Button>
 
+                        <Button x:Name="EditButton" Style="{StaticResource ToolbarToggleStyle}" Padding="7,0"
+                                Click="OnEditClick" AutomationProperties.Name="{x:Static res:Strings.Edit_Mode}"
+                                ToolTip="{x:Static res:Strings.Edit_Tip}">
+                            <views:IconPath Width="16" Height="16" StrokeThickness="1.6"
+                                            Data="M4,20 L5,15 L16.5,3.5 Q17.5,2.5 18.5,3.5 L20.5,5.5 Q21.5,6.5 20.5,7.5 L9,19 Z M14.5,5.5 L18.5,9.5 M5,15 L9,19" />
+                        </Button>
+
                         <Button x:Name="PrintButton"
                                 Style="{StaticResource ToolbarButtonStyle}"
                                 Padding="7,0"
@@ -656,7 +664,31 @@
         <!-- ============================================================
              Body: outline and pages on the left, the document on the right
              ============================================================ -->
-        <Grid x:Name="Body" Grid.Row="1">
+        <Border x:Name="EditBar" Grid.Row="1" Visibility="Collapsed" Background="{DynamicResource SurfaceBrush}"
+                BorderBrush="{DynamicResource BorderBrushSoft}" BorderThickness="0,0,0,1" Padding="8,5">
+            <WrapPanel HorizontalAlignment="Center">
+                <Button x:Name="PenButton" Style="{StaticResource ToolbarToggleStyle}" Click="OnToolClick"
+                        Content="{x:Static res:Strings.Edit_Pen}" ToolTip="{x:Static res:Strings.Edit_PenTip}" />
+                <Button x:Name="HighlightButton" Style="{StaticResource ToolbarToggleStyle}" Click="OnToolClick"
+                        Content="{x:Static res:Strings.Edit_Highlight}" ToolTip="{x:Static res:Strings.Edit_HighlightTip}" />
+                <Button x:Name="TextButton" Style="{StaticResource ToolbarToggleStyle}" Click="OnToolClick"
+                        Content="{x:Static res:Strings.Edit_Text}" ToolTip="{x:Static res:Strings.Edit_TextTip}" />
+                <Border Width="1" Height="18" Margin="8,0" Background="{DynamicResource BorderBrushSoft}" />
+                <Button x:Name="UndoButton" Style="{StaticResource ToolbarButtonStyle}" Click="OnUndoClick"
+                        ToolTip="{x:Static res:Strings.Edit_Undo}" AutomationProperties.Name="{x:Static res:Strings.Edit_Undo}">
+                    <views:IconPath Width="16" Height="16" StrokeThickness="1.7" Data="M9,4 L4,9 L9,14 M4,9 L14,9 A5,5 0 0 1 14,19 L11,19"/>
+                </Button>
+                <Button x:Name="RedoButton" Style="{StaticResource ToolbarButtonStyle}" Click="OnRedoClick"
+                        ToolTip="{x:Static res:Strings.Edit_Redo}" AutomationProperties.Name="{x:Static res:Strings.Edit_Redo}">
+                    <views:IconPath Width="16" Height="16" StrokeThickness="1.7" Data="M15,4 L20,9 L15,14 M20,9 L10,9 A5,5 0 0 0 10,19 L13,19"/>
+                </Button>
+                <Button x:Name="SaveCopyButton" Style="{StaticResource ToolbarPrimaryButtonStyle}" Margin="10,0,4,0"
+                        ToolTip="Ctrl+S" Click="OnSaveCopyClick" Content="{x:Static res:Strings.Edit_Save}" />
+                <Button Style="{StaticResource ToolbarButtonStyle}" Click="OnEditClick" ToolTip="Esc"
+                        Content="{x:Static res:Strings.Edit_Done}" />
+            </WrapPanel>
+        </Border>
+        <Grid x:Name="Body" Grid.Row="2">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition x:Name="SidebarColumn" Width="264" MinWidth="0" MaxWidth="560" />
                 <ColumnDefinition x:Name="SplitterColumn" Width="Auto" />

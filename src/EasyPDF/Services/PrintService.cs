@@ -27,7 +27,7 @@ internal static class PrintService
     /// <paramref name="describe"/> words why the file could not be opened again.
     /// </summary>
     public static int Print(nint ownerHandle, PdfDocument document, string? password, int currentPage, Action<string> report,
-        Func<OpenResult, string> describe)
+        Func<OpenResult, string> describe, PageEdit[] edits)
     {
         var printDocument = new PrintDocument
         {
@@ -83,6 +83,15 @@ internal static class PrintService
                     return;
                 }
                 own = copy;
+                if (edits.Length != 0)
+                {
+                    if (copy.FileWriteTimeUtc != document.FileWriteTimeUtc || copy.FileLength != document.FileLength)
+                    {
+                        report(Resources.Strings.Edit_Changed);
+                        return;
+                    }
+                    copy.ApplyPrintEditsAsync(edits).GetAwaiter().GetResult();
+                }
 
                 // The file may have changed since the dialog counted its pages.
                 var printable = pages.Where(p => p < copy.PageCount).ToArray();

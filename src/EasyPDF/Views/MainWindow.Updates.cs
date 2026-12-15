@@ -145,6 +145,11 @@ public partial class MainWindow
     /// <summary>Installs the downloaded update now: EasyPDF closes, the installer runs, and the new EasyPDF opens the same documents.</summary>
     private void RestartToUpdate()
     {
+        if (_app.DocumentWindows.Any(window => window.HasPendingEdits))
+        {
+            ShowNotice(Strings.Update_Title, Strings.Edit_Update);
+            return;
+        }
         if (!_app.RestartToUpdate()) ShowNotice(Strings.Update_Title, Strings.Update_InstallFailed);
     }
 }

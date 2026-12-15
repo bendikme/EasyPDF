@@ -174,7 +174,7 @@ public sealed partial class PdfView : FrameworkElement, IScrollInfo
     {
         StopAnimation();
         StopFlash();
-        EndPointerGesture();
+        ResetEdits();
         ClearPageVisuals();
         ResetText();
 

@@ -19,7 +19,7 @@ public partial class MainWindow
                 {
                     if (!_closed) ShowToast(message);
                 }),
-                result => DescribeFailure(result, path));
+                result => DescribeFailure(result, path), View.SnapshotEdits());
         }
         catch (Exception ex)
         {

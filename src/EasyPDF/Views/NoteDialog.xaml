@@ -1,0 +1,17 @@
+<Window x:Class="EasyPDF.Views.NoteDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:res="clr-namespace:EasyPDF.Resources"
+        Style="{StaticResource AppWindowStyle}" Title="{x:Static res:Strings.Edit_AddText}"
+        Width="420" SizeToContent="Height" ResizeMode="NoResize" ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner" FocusManager.FocusedElement="{Binding ElementName=Note}">
+    <StackPanel Margin="20">
+        <TextBox x:Name="Note" MaxLength="512" Style="{StaticResource AppTextBoxStyle}"
+                 AutomationProperties.Name="{x:Static res:Strings.Edit_Text}" />
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+            <Button Content="{x:Static res:Strings.Common_Cancel}" Style="{StaticResource SecondaryButtonStyle}" IsCancel="True" />
+            <Button Margin="8,0,0,0" Content="{x:Static res:Strings.Edit_AddText}" Style="{StaticResource PrimaryButtonStyle}"
+                    IsDefault="True" Click="OnAdd" />
+        </StackPanel>
+    </StackPanel>
+</Window>

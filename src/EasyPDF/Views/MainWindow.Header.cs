@@ -46,7 +46,7 @@ public partial class MainWindow
             var total = HeaderGrid.ActualWidth;
             if (total <= 0) return;
 
-            _overflowOrder ??= [PrintButton, RotateButton, PagesButton, FitButton, SidebarButton, ZoomInButton, ZoomOutButton];
+            _overflowOrder ??= [PrintButton, EditButton, RotateButton, PagesButton, FitButton, SidebarButton, ZoomInButton, ZoomOutButton];
             var fixedWidth = MeasuredWidth(CaptionButtons) + SearchMargins;
 
             if (Fits(label: true, title: true, overflow: 0, SearchRoomWithLabels)) return;
@@ -176,6 +176,7 @@ public partial class MainWindow
         menu.Items.Add(new Separator());
         menu.Items.Add(BuildRecentMenu());
         Add(Strings.More_NewWindow, () => _app.OpenEmptyWindow(this), "Ctrl+N", true);
+        if (hasDocument && (View.CanUndo || View.HasUnsavedEdits)) Add(Strings.Edit_Save, SaveCopy, "Ctrl+S", !_saving);
         Add(Strings.More_Reload, () => _ = Reload(), "F5", hasDocument);
         Add(Strings.More_ShowInFolder, ShowInFolder, null, hasDocument);
         Add(Strings.More_Properties, ShowProperties, "Ctrl+D", hasDocument);

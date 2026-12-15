@@ -49,6 +49,12 @@ follows every kind of link a PDF can hold.
   device paths, alternate data streams and names Windows would quietly change are refused; and
   network paths are not touched (which would hand Windows credentials to the server) until the
   user agrees.
+- **Edit mode.** Click the pencil or press Ctrl+E to draw with a red pen, drag a yellow
+  highlight over an area, or click to add a text note. Done or Esc returns to reading with
+  the marks still visible. Undo and redo work across pages. Ctrl+S saves a separate PDF with
+  printable ink, highlight and free-text annotations. The original stays open and untouched.
+  EasyPDF can undo marks made in this session. Existing page text and saved annotations stay
+  as they were. The PDF must allow comments.
 - **Find, select, copy.** Search highlights every match and steps through them (Enter / F3),
   starting at the page being read; match case and whole words are in the menu. Text can be
   selected by dragging (across pages too), by double-click (a word) or triple-click (a line), and
@@ -252,6 +258,9 @@ settings and the log in another folder.
 | --- | --- |
 | Ctrl+O, Ctrl+N, Ctrl+W | Open, new window, close window |
 | Ctrl+F, Enter / F3, Shift+Enter / Shift+F3, Esc | Find, next match, previous match, clear |
+| Ctrl+E, Esc | Toggle edit mode, return to reading |
+| Ctrl+Z, Ctrl+Y | Undo, redo an edit |
+| Ctrl+S | Save an edited PDF copy |
 | Ctrl+G | Go to page |
 | Alt+Left, Alt+Right | Back, forward |
 | Ctrl++, Ctrl+-, Ctrl+wheel, pinch | Zoom in and out |

@@ -28,6 +28,7 @@ public sealed partial class PdfView
         Pressed,
         Selecting,
         Panning,
+        Editing,
     }
 
     private Gesture _gesture;
@@ -126,6 +127,10 @@ public sealed partial class PdfView
 
         switch (_gesture)
         {
+            case Gesture.Editing:
+                ExtendEdit(point);
+                return;
+
             case Gesture.Pressed:
                 if ((point - _pressPoint).Length < DragThreshold) return;
                 SetHover(null);
@@ -159,6 +164,7 @@ public sealed partial class PdfView
 
     private void UpdateHover(Point point)
     {
+        if (Tool is not null) return;
         if (DocumentPoint(point) is not { Inside: true } hit)
         {
             SetHover(null);
@@ -210,6 +216,7 @@ public sealed partial class PdfView
         StopAnimation();
         _pendingClick = null;
 
+        if (Tool is { } tool) return BeginEdit(point, tool);
         if (clickCount >= 2)
         {
             SelectWordAt(point, line: clickCount >= 3);
@@ -262,6 +269,11 @@ public sealed partial class PdfView
     /// <summary>The left button came up. Returns whether it completed a click.</summary>
     internal bool PointerUp(Point point)
     {
+        if (_gesture == Gesture.Editing)
+        {
+            FinishEdit(point);
+            return true;
+        }
         var gesture = _gesture;
         var link = _pressLink;
         var missing = _pressInfoMissing;
@@ -316,6 +328,11 @@ public sealed partial class PdfView
 
     private void EndPointerGesture()
     {
+        if (_gesture == Gesture.Editing)
+        {
+            _stroke.Clear();
+            if (_visuals.TryGetValue(_editPage, out var visual)) DrawOverlay(visual);
+        }
         _gesture = Gesture.None;
         _pressLink = null;
         StopEdgeScroll();
@@ -727,6 +744,7 @@ public sealed partial class PdfView
         }
         if (_manipulationMoved) return;
 
+        if (Tool is not null) return;
         // A tap: follow a link under it - once the page's links are read, if they are not yet.
         if (DocumentPoint(e.ManipulationOrigin) is not { Inside: true } hit) return;
         if (InfoFor(hit.Page) is { } info)

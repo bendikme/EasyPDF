@@ -17,7 +17,7 @@ namespace EasyPDF.Pdf;
 /// images are what make rendering it again fast, and also what makes a page expensive to keep,
 /// so only the few on screen stay loaded.
 /// </summary>
-public sealed unsafe class PdfDocument
+public sealed unsafe partial class PdfDocument
 {
     /// <summary>Pages kept parsed. Two or three are on screen at a reading zoom.</summary>
     private const int PageCacheSize = 6;
@@ -205,6 +205,7 @@ public sealed unsafe class PdfDocument
             document.PageSizes = ReadPageSizes(doc, count);
             document.InitForms(measuring, stopMeasuring);
             document.Metadata = document.ReadMetadata();
+            document.CanAnnotate = (Pdfium.FPDF_GetDocPermissions(doc) & 0x20) != 0;
             document._memoryBaseline = ProcessMemory.Private();
             return new OpenResult(document, OpenFailure.None);
         }
