@@ -48,6 +48,10 @@ public sealed partial class PdfView
     private int _firstVisible = -1;
     private int _lastVisible = -1;
 
+    // One bounded overview made from tiles already drawn for a fit view. It
+    // remains under the detail tiles across pans, so a cache miss has context.
+    private (int Page, int Rotation, int Width, int Height, Tile[] Tiles)? _drawingOverview;
+
     private static Brush Frozen(Brush brush)
     {
         brush.Freeze();
@@ -166,6 +170,7 @@ public sealed partial class PdfView
 
     private void ClearPageVisuals()
     {
+        _drawingOverview = null;
         EndTurnFade();
         foreach (var visual in _visuals.Values)
         {
@@ -278,6 +283,13 @@ public sealed partial class PdfView
         dc.DrawRectangle(Brushes.White, null, new Rect(0, 0, w, h));
 
         var tiles = _tiles.TilesFor(page);
+        if (_drawingOverview is { } overview && page == overview.Page && layout.Rotation == overview.Rotation && w > overview.Width)
+        {
+            var sx = (double)w / overview.Width;
+            var sy = (double)h / overview.Height;
+            foreach (var tile in overview.Tiles)
+                dc.DrawImage(tile.Bitmap, new Rect(tile.X * sx, tile.Y * sy, tile.Width * sx, tile.Height * sy));
+        }
         if (tiles.Count == 0) return;
 
         // Stand-ins first, the nearest scale last so it ends up on top.
@@ -339,7 +351,18 @@ public sealed partial class PdfView
             Distance(a).CompareTo(Distance(b))));
 
         // Ahead and behind, only once nothing on screen is missing.
-        if (visibleCount == 0 && layout.Fixed && layout.SheetCount > 1)
+        if (visibleCount == 0 && document.IsDrawing)
+        {
+            // Panning can go in any direction. Don't compete with a drag.
+            const int margin = TileRenderer.TileSize / 2;
+            if (_gesture != Gesture.Panning)
+            {
+                for (var page = _firstVisible; page >= 0 && page <= _lastVisible; page++)
+                    AddTiles(page, ox - margin, oy - margin, ox + _viewportWidth + margin, oy + _viewportHeight + margin, false);
+                _requests.Sort(Comparer<TileRequest>.Create((a, b) => Distance(a).CompareTo(Distance(b))));
+            }
+        }
+        else if (visibleCount == 0 && layout.Fixed && layout.SheetCount > 1)
         {
             var sheet = layout.SheetAt(oy);
             var forward = _lastScrollDirection >= 0;
@@ -438,7 +461,16 @@ public sealed partial class PdfView
         {
             if (!_visuals.TryGetValue(page, out var visual)) continue;
             // Once a page is complete at this scale, the stand-ins it held go.
-            if (IsComplete(page)) _tiles.DropOtherScales(page, layout.Rotation, ScaleBits);
+            if (IsComplete(page))
+            {
+                _tiles.DropOtherScales(page, layout.Rotation, ScaleBits);
+                if (_document?.IsDrawing == true && (long)layout.Width(page) * layout.Height(page) <= 4_000_000)
+                {
+                    var tiles = _tiles.TilesFor(page);
+                    if (tiles.Sum(t => (long)t.Width * t.Height) == (long)layout.Width(page) * layout.Height(page))
+                        _drawingOverview = (page, layout.Rotation, layout.Width(page), layout.Height(page), tiles.ToArray());
+                }
+            }
             DrawPage(visual);
         }
 

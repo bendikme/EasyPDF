@@ -205,7 +205,9 @@ public sealed unsafe partial class PdfDocument
             document.PageSizes = ReadPageSizes(doc, count);
             document.InitForms(measuring, stopMeasuring);
             document.Metadata = document.ReadMetadata();
-            document.CanAnnotate = (Pdfium.FPDF_GetDocPermissions(doc) & 0x20) != 0;
+            var permissions = Pdfium.FPDF_GetDocPermissions(doc);
+            document.CanAnnotate = (permissions & 0x20) != 0;
+            document.CanModify = (permissions & 0x08) != 0;
             document._memoryBaseline = ProcessMemory.Private();
             return new OpenResult(document, OpenFailure.None);
         }
@@ -412,6 +414,9 @@ public sealed unsafe partial class PdfDocument
 
         if (_doc != 0)
         {
+            _editFonts?.Dispose();
+            _editFonts = null;
+            _previewEdits = null;
             Pdfium.FPDF_CloseDocument(_doc);
             _doc = 0;
         }
@@ -427,6 +432,7 @@ public sealed unsafe partial class PdfDocument
         _copiedLinks = null;
         _source?.Dispose();
         _source = null;
+        CloseDetail();
         _scratch.Dispose();
     }
 
@@ -486,6 +492,8 @@ public sealed unsafe partial class PdfDocument
             Pdfium.FPDFDOC_ExitFormFillEnvironment(_form);
             _form = 0;
         }
+        _editFonts?.Dispose();
+        _editFonts = null;
         Pdfium.FPDF_CloseDocument(_doc);
 
         _doc = fresh;
@@ -530,6 +538,18 @@ public sealed unsafe partial class PdfDocument
 
         var page = Pdfium.FPDF_LoadPage(_doc, index);
         if (page == 0) return null;
+        if (_previewEdits is not null && _previewEdits.TryGetValue(index, out var changes))
+        {
+            try
+            {
+                foreach (var change in changes) ApplyContent(_doc, page, PageSizes[index], change, _editFonts ??= new EditFonts(_doc));
+            }
+            catch
+            {
+                Pdfium.FPDF_ClosePage(page);
+                throw;
+            }
+        }
         if (_form != 0) Pdfium.FORM_OnAfterLoadPage(page, _form);
         if (++_loadsSinceCheck >= 8) CheckMemory();
 
@@ -626,6 +646,9 @@ public sealed unsafe partial class PdfDocument
         {
             Pdfium.FPDFBitmap_FillRect(bitmap, 0, 0, width, height, 0xFFFFFFFF);
 
+            if (IsDrawing && keepPage && flags == Pdfium.FlagAnnot &&
+                TryDrawDetail(bitmap, pageIndex, pageWidth, pageHeight, rotation, x, y, width, height)) return true;
+
             var entry = GetPage(pageIndex, keepPage);
             if (entry is null) return false;
 
@@ -675,11 +698,17 @@ public sealed unsafe partial class PdfDocument
                     try
                     {
                         Pdfium.FPDFBitmap_FillRect(bitmap, x, y, width, height, 0xFFFFFFFF);
+                        if (IsDrawing && keepPage && flags == Pdfium.FlagAnnot &&
+                            TryDrawDetail(bitmap, pageIndex, pageWidth, pageHeight, rotation, x, y, width, height, pageCanvas: true))
+                        {
+                            ok = true;
+                            return canvas;
+                        }
                         var entry = GetPage(pageIndex, keepPage);
                         if (entry is null) return canvas;
                         try
                         {
-                            var matrix = DisplayMatrix(entry, pageWidth, pageHeight, rotation);
+                            var matrix = DisplayMatrix(entry.Page, pageWidth, pageHeight, rotation);
                             var clip = new Pdfium.RectF { Left = x, Top = y, Right = x + width, Bottom = y + height };
                             Pdfium.FPDF_RenderPageBitmapWithMatrix(bitmap, entry.Page, &matrix, &clip, flags);
                             // Form fields: drawn over the page with the same origin. FFLDraw has no
@@ -729,12 +758,12 @@ public sealed unsafe partial class PdfDocument
     /// pageHeight pixels turned <paramref name="rotation"/> quarters clockwise - the same placement
     /// FPDF_RenderPageBitmap makes.
     /// </summary>
-    private static Pdfium.Matrix DisplayMatrix(PageEntry entry, int pageWidth, int pageHeight, int rotation)
+    private static Pdfium.Matrix DisplayMatrix(nint page, int pageWidth, int pageHeight, int rotation)
     {
         // Verified pixel for pixel against FPDF_RenderPageBitmap, at every rotation and for page
         // sizes that are not whole points (regression check "Canvas regions equal PDFium's own render").
-        double w0 = Math.Max(1e-3, Pdfium.FPDF_GetPageWidthF(entry.Page));
-        double h0 = Math.Max(1e-3, Pdfium.FPDF_GetPageHeightF(entry.Page));
+        double w0 = Math.Max(1e-3, Pdfium.FPDF_GetPageWidthF(page));
+        double h0 = Math.Max(1e-3, Pdfium.FPDF_GetPageHeightF(page));
 
         return (rotation & 3) switch
         {

@@ -43,6 +43,8 @@ internal sealed unsafe class FileSource : IDisposable, IByteSource
     /// <summary>The length of the file on disk: the document's own, or the drawing's it was made from.</summary>
     public long FileLength { get; private init; }
 
+    internal Func<int, double, double, double, double, byte[]>? DrawingDetail { get; set; }
+
     /// <summary>Set once a read failed or came up short: the file changed or vanished under PDFium.</summary>
     public bool ReadFailed { get; private set; }
 

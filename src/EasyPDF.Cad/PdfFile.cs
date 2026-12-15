@@ -46,14 +46,16 @@ internal sealed class PdfFile
     /// is drawn - a block used a hundred times, a hundred times - so packed streams made a large
     /// drawing's pages a sixth slower to read, besides the time the packing took.
     /// </summary>
-    public void Stream(int number, string dictionary, ReadOnlySpan<byte> data)
+    public int Stream(int number, string dictionary, ReadOnlySpan<byte> data)
     {
         Begin(number);
         Ascii("<< ");
         Ascii(dictionary);
         Ascii($" /Length {data.Length} >>\nstream\n");
+        var offset = checked((int)_out.Position);
         _out.Write(data);
         Ascii("\nendstream\nendobj\n");
+        return offset;
     }
 
     public byte[] Finish(int root, int info)

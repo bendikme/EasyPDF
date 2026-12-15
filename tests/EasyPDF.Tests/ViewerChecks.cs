@@ -16,6 +16,8 @@ internal static class ViewerChecks
 {
     public static IEnumerable<(string, Action)> All() =>
     [
+        ("Content editing through the inline editor and vector tools", EditorTools),
+        ("Content editing replaces real text and paths on screen and in saved PDFs", ContentEditing),
         ("Edit mode respects PDF permissions and keeps password protection", EditPermissions),
         ("Edit mode previews, undoes, saves and prints annotations", EditMode),
         ("A document opens, renders and fills in the header", OpensAndRenders),
@@ -931,10 +933,127 @@ internal static class ViewerChecks
         Equal(window.ThumbnailList.SelectedIndex, 2, $"the strip follows the page (current page {window.PageView.CurrentPage}, {window.PageView.DescribeScreen()})");
     }
 
+    private static void EditorTools()
+    {
+        var window = ShowWindow("search.pdf");
+        var view = window.PageView;
+        MainWindow.ConfirmPrompt = _ => true;
+        static void Press(System.Windows.Controls.Button button) =>
+            button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+        Press(window.EditButton);
+        Press(window.TypeButton);
+        Pump(40);
+        Point AtPage(double x, double y) => view.ViewPointOf(0, x / 612, y / 792);
+        Click(window, AtPage(100, 67));
+        PumpUntil(() => window.InlineText != null, "inline editor");
+        Check(window.InlineText!.Text.Contains("gamma"), "picked existing text");
+        window.InlineText.Text = "Cancelled";
+        window.FinishTextEdit(false);
+        Check(!view.CanUndo, "cancelling leaves no edit");
+        Click(window, AtPage(100, 67));
+        PumpUntil(() => window.InlineText != null, "inline editor");
+        window.InlineText!.Text = "Unsupported \U0001F9E9";
+        window.FinishTextEdit(true);
+        Check(!Await(view.ContentUpdate) && !view.CanUndo, "unrepresentable text rejected");
+        Check(window.InlineText?.Text == "Unsupported \U0001F9E9", "draft preserved for correction");
+        window.InlineText!.Text = "Inline replacement";
+        window.FinishTextEdit(true);
+        Await(view.ContentUpdate);
+        Check(view.HasUnsavedEdits, "text edit committed");
+        Equal(Await(window.Document!.SearchPageAsync(0, "Inline", false, false)).Count, 1, "live search sees edit");
+        WaitForScreen(window);
+
+        void Drag(Point a, Point b)
+        {
+            Check(view.PointerDown(a, 1, false), "drag captured");
+            view.PointerMove(b);
+            view.PointerUp(b);
+            Await(view.ContentUpdate);
+        }
+        Press(window.BoxButton);
+        Drag(AtPage(100, 140), AtPage(200, 200));
+        Press(window.OvalButton);
+        Drag(AtPage(250, 140), AtPage(350, 200));
+        Press(window.LineButton);
+        Drag(AtPage(100, 260), AtPage(350, 260));
+        Press(window.PathButton);
+        Drag(AtPage(100, 285), AtPage(220, 310));
+        Press(window.SelectButton);
+        Click(window, AtPage(150, 140));
+        PumpUntil(() => view.SelectedObject?.Path != null, "select box by its edge");
+        Drag(AtPage(150, 140), AtPage(150, 160));
+        Click(window, AtPage(150, 160));
+        PumpUntil(() => view.SelectedObject?.Path != null, "moved box");
+        Press(window.DeleteButton);
+        Await(view.ContentUpdate);
+        Check(Await(window.Document.PickAsync(0, new Point(150, 160), 2, false)) == null, "deleted box");
+        view.UndoEdit();
+        Await(view.ContentUpdate);
+        Check(Await(window.Document.PickAsync(0, new Point(150, 160), 2, false))?.Path != null, "undo restored box");
+        var output = Path.Combine(Temp, "editor-tools.pdf");
+        Await(window.SaveCopyAsync(output));
+        Check(!view.HasUnsavedEdits, "saved");
+        var copy = Open(output);
+        try
+        {
+            Equal(Await(copy.SearchPageAsync(0, "Inline replacement", false, false)).Count, 1, "saved inline text");
+            Check(Await(copy.PickAsync(0, new Point(300, 140), 2, false))?.Path != null, "saved ellipse");
+            Check(Await(copy.PickAsync(0, new Point(150, 160), 2, false))?.Path != null, "saved moved box");
+        }
+        finally { Await(copy.CloseAsync()); }
+    }
+
+    private static void ContentEditing()
+    {
+        var doc = Open("search.pdf");
+        var output = Path.Combine(Temp, "objects.pdf");
+        var text = Await(doc.PickAsync(0, new Point(105, 68), 2, true));
+        Check(text?.Text == "alpha beta Alpha gamma alphabet ALPHA", $"pick text run: {text}");
+        var change = new PageEdit(0, EditTool.Type, [], "Revised blåbær", ObjectIndex: text!.Index);
+        var add = new PageEdit(0, EditTool.Type, [new(72, 190)], "Fresh text\nØvelse", Weight: 16);
+        var line = new PageEdit(0, EditTool.Line, [new(100, 300), new(300, 300)], Ink: Colors.Blue);
+        var changes = new[] { change, add, line };
+        static void Verify(PdfDocument pdf)
+        {
+            foreach (var query in new[] { "Revised blåbær", "Fresh text", "Øvelse", "second line" })
+                Equal(Await(pdf.SearchPageAsync(0, query, false, false)).Count, 1, query);
+            Equal(Await(pdf.SearchPageAsync(0, "gamma", false, false)).Count, 0, "previous text gone");
+            Check(Await(pdf.PickAsync(0, new Point(170, 300), 2, false))?.Path != null, "vector is a real path");
+        }
+        try
+        {
+            Await(doc.PreviewAsync(0, changes));
+            Verify(doc);
+            Await(doc.SaveEditsAsync(output, changes));
+            Await(doc.PreviewAsync(0, []));
+            Equal(Await(doc.SearchPageAsync(0, "gamma", false, false)).Count, 1, "original text after undo");
+        }
+        finally { Await(doc.CloseAsync()); }
+        var copy = Open(output);
+        try
+        {
+            Verify(copy);
+            var lineObject = Await(copy.PickAsync(0, new Point(170, 300), 2, false))!;
+            var run = Await(copy.PickAsync(0, new Point(90, 68), 2, true))!;
+            var style = new PageEdit(0, EditTool.Style, [], ObjectIndex: run.Index, Ink: Colors.DarkGreen);
+            Await(copy.PreviewAsync(0, [style, style with { Ink = null, Weight = 20 },
+                style with { ObjectIndex = lineObject.Index }, style with { ObjectIndex = lineObject.Index, Ink = null, Weight = 5 }]));
+            Check(Await(copy.PickAsync(0, new Point(90, 68), 2, true)) is { Em: 20 } styled && styled.Color == Colors.DarkGreen, "text size and colour");
+            Check(Await(copy.PickAsync(0, new Point(170, 300), 2, false)) is { Thickness: 5 } thick && thick.Color == Colors.DarkGreen, "stroke width and colour");
+            Await(copy.PreviewAsync(0, []));
+            var move = new PageEdit(0, EditTool.Select, [new(100, 300), new(300, 300), new(100, 400), new(400, 400)], ObjectIndex: lineObject.Index);
+            Await(copy.PreviewAsync(0, [move]));
+            Check(Await(copy.PickAsync(0, new Point(340, 400), 2, false))?.Path != null, "moved and stretched");
+            Await(copy.PreviewAsync(0, [move, move with { Points = [] }]));
+            Check(Await(copy.PickAsync(0, new Point(340, 400), 2, false)) == null, "deleted");
+        }
+        finally { Await(copy.CloseAsync()); }
+    }
+
     private static void EditPermissions()
     {
         var reader = Open("encrypted.pdf", "secret");
-        try { Check(!reader.CanAnnotate, "reader may print and copy but not annotate"); }
+        try { Check(!reader.CanAnnotate && !reader.CanModify, "reader may print and copy but not edit"); }
         finally { Await(reader.CloseAsync()); }
 
         var owner = Open("encrypted.pdf", "owner-secret");

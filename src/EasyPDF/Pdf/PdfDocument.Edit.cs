@@ -9,11 +9,13 @@ using EasyPDF.Resources;
 
 namespace EasyPDF.Pdf;
 
-internal enum EditTool { Pen, Highlight, Text }
+internal enum EditTool { Pen, Highlight, Text, Type, Select, Line, Box, Oval, Path, Style }
 
 /// <summary>Coordinates in displayed page points, before viewer zoom and rotation.</summary>
-internal sealed record PageEdit(int Page, EditTool Tool, Point[] Points, string? Text = null, PathGeometry? Letters = null)
+internal sealed record PageEdit(int Page, EditTool Tool, Point[] Points, string? Text = null, PathGeometry? Letters = null,
+    int ObjectIndex = -1, Color? Ink = null, double Weight = 2)
 {
+    internal bool IsContent => Tool is not (EditTool.Pen or EditTool.Highlight or EditTool.Text);
     public const double StrokeWidth = 2;
     public const double FontSize = 14;
 
@@ -33,12 +35,13 @@ internal sealed record PageEdit(int Page, EditTool Tool, Point[] Points, string?
 public sealed unsafe partial class PdfDocument
 {
     internal bool CanAnnotate { get; private set; }
+    internal bool CanModify { get; private set; }
 
     // Never change the cached pages or the document used by the renderer. Only publish a
     // completed copy, and never remove the security settings of a protected file.
     internal Task SaveEditsAsync(string destination, PageEdit[] edits) => _engine.Run(JobPriority.Interactive, () =>
     {
-        if (!CanAnnotate) throw new IOException(Strings.Edit_Protected);
+        if (edits.Any(e => e.IsContent ? !CanModify : !CanAnnotate)) throw new IOException(Strings.Edit_Protected);
         var path = Path.GetFullPath(destination);
         if (string.Equals(path, FilePath, StringComparison.OrdinalIgnoreCase)) throw new IOException(Strings.Edit_Original);
         if (_closed || _source is not { } source || source.ReadFailed || ChangedSinceOpened())
@@ -133,13 +136,20 @@ public sealed unsafe partial class PdfDocument
 
     private void ApplyEdits(nint doc, PageEdit[] edits)
     {
+        using var fonts = new EditFonts(doc);
         foreach (var group in edits.GroupBy(edit => edit.Page))
         {
             var page = Pdfium.FPDF_LoadPage(doc, group.Key);
             if (page == 0) throw new IOException(Strings.Edit_Failed);
             try
             {
-                foreach (var edit in group) AddAnnotation(page, PageSizes[group.Key], edit);
+                var size = PageSizes[group.Key];
+                if (group.Any(e => e.IsContent))
+                {
+                    foreach (var edit in group.Where(e => e.IsContent)) ApplyContent(doc, page, size, edit, fonts);
+                    RequireEdit(Pdfium.FPDFPage_GenerateContent(page));
+                }
+                foreach (var edit in group.Where(e => !e.IsContent)) AddAnnotation(page, size, edit);
             }
             finally
             {

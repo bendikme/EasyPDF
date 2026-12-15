@@ -667,12 +667,51 @@
         <Border x:Name="EditBar" Grid.Row="1" Visibility="Collapsed" Background="{DynamicResource SurfaceBrush}"
                 BorderBrush="{DynamicResource BorderBrushSoft}" BorderThickness="0,0,0,1" Padding="8,5">
             <WrapPanel HorizontalAlignment="Center">
+                <StackPanel x:Name="ObjectTools" Orientation="Horizontal">
+                    <Button x:Name="SelectButton" Style="{StaticResource ToolbarToggleStyle}" Click="OnToolClick" Padding="8,0"
+                            AutomationProperties.Name="{x:Static res:Strings.Edit_Select}" ToolTip="{x:Static res:Strings.Edit_SelectTip}">
+                        <views:IconPath Width="16" Height="16" StrokeThickness="1.6" Data="M4,3 L18,13 L11,14 L8,21 Z" />
+                    </Button>
+                    <Button x:Name="TypeButton" Style="{StaticResource ToolbarToggleStyle}" Click="OnToolClick" Padding="8,0"
+                            AutomationProperties.Name="{x:Static res:Strings.Edit_Type}" ToolTip="{x:Static res:Strings.Edit_TypeTip}">
+                        <StackPanel Orientation="Horizontal">
+                            <views:IconPath Width="16" Height="16" StrokeThickness="1.6" Data="M4,7 L4,4 L20,4 L20,7 M12,4 L12,20 M8,20 L16,20" />
+                            <TextBlock Text="{x:Static res:Strings.Edit_Type}" Margin="6,0,0,0" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="LineButton" Style="{StaticResource ToolbarToggleStyle}" Click="OnToolClick" Padding="8,0"
+                            AutomationProperties.Name="{x:Static res:Strings.Edit_Line}" ToolTip="{x:Static res:Strings.Edit_Line}">
+                        <views:IconPath Width="16" Height="16" StrokeThickness="1.6" Data="M4,20 L20,4" />
+                    </Button>
+                    <Button x:Name="BoxButton" Style="{StaticResource ToolbarToggleStyle}" Click="OnToolClick" Padding="8,0"
+                            AutomationProperties.Name="{x:Static res:Strings.Edit_Box}" ToolTip="{x:Static res:Strings.Edit_Box}">
+                        <views:IconPath Width="16" Height="16" StrokeThickness="1.6" Data="M3,5 L21,5 L21,19 L3,19 Z" />
+                    </Button>
+                    <Button x:Name="OvalButton" Style="{StaticResource ToolbarToggleStyle}" Click="OnToolClick" Padding="8,0"
+                            AutomationProperties.Name="{x:Static res:Strings.Edit_Oval}" ToolTip="{x:Static res:Strings.Edit_Oval}">
+                        <views:IconPath Width="16" Height="16" StrokeThickness="1.6" Data="M3,12 A9,7 0 1 0 21,12 A9,7 0 1 0 3,12" />
+                    </Button>
+                    <Button x:Name="PathButton" Style="{StaticResource ToolbarToggleStyle}" Click="OnToolClick" Padding="8,0"
+                            AutomationProperties.Name="{x:Static res:Strings.Edit_Path}" ToolTip="{x:Static res:Strings.Edit_Path}">
+                        <views:IconPath Width="16" Height="16" StrokeThickness="1.6" Data="M2,16 C7,1 14,3 10,14 C7,22 17,21 22,8" />
+                    </Button>
+                    <Button x:Name="DeleteButton" Style="{StaticResource ToolbarToggleStyle}" Click="OnDeleteClick" Padding="8,0"
+                            AutomationProperties.Name="{x:Static res:Strings.Edit_Delete}" ToolTip="{x:Static res:Strings.Edit_Delete}">
+                        <views:IconPath Width="16" Height="16" StrokeThickness="1.6" Data="M4,6 L20,6 M9,6 L9,3 L15,3 L15,6 M6,6 L7,21 L17,21 L18,6 M10,10 L10,17 M14,10 L14,17" />
+                    </Button>
+                    <Button x:Name="ColourButton" Style="{StaticResource ToolbarButtonStyle}" Click="OnColourClick" Padding="8,0"
+                            AutomationProperties.Name="{x:Static res:Strings.Edit_Ink}" ToolTip="{x:Static res:Strings.Edit_Ink}">
+                        <Ellipse x:Name="InkSample" Width="15" Height="15" Fill="Black" Stroke="{DynamicResource BorderBrushStrong}" />
+                    </Button>
+                    <Button x:Name="WeightButton" Style="{StaticResource ToolbarButtonStyle}" Click="OnWeightClick" Padding="6,0" />
+                    <Border Width="1" Height="18" Margin="6,0" Background="{DynamicResource BorderBrushSoft}" />
+                </StackPanel>
                 <Button x:Name="PenButton" Style="{StaticResource ToolbarToggleStyle}" Click="OnToolClick"
                         Content="{x:Static res:Strings.Edit_Pen}" ToolTip="{x:Static res:Strings.Edit_PenTip}" />
                 <Button x:Name="HighlightButton" Style="{StaticResource ToolbarToggleStyle}" Click="OnToolClick"
                         Content="{x:Static res:Strings.Edit_Highlight}" ToolTip="{x:Static res:Strings.Edit_HighlightTip}" />
                 <Button x:Name="TextButton" Style="{StaticResource ToolbarToggleStyle}" Click="OnToolClick"
-                        Content="{x:Static res:Strings.Edit_Text}" ToolTip="{x:Static res:Strings.Edit_TextTip}" />
+                        Content="{x:Static res:Strings.Edit_Note}" ToolTip="{x:Static res:Strings.Edit_TextTip}" />
                 <Border Width="1" Height="18" Margin="8,0" Background="{DynamicResource BorderBrushSoft}" />
                 <Button x:Name="UndoButton" Style="{StaticResource ToolbarButtonStyle}" Click="OnUndoClick"
                         ToolTip="{x:Static res:Strings.Edit_Undo}" AutomationProperties.Name="{x:Static res:Strings.Edit_Undo}">

@@ -176,11 +176,12 @@ internal static unsafe class EngineChecks
     }
 
     /// <summary>A region of a page, rendered the way the tile renderer does it.</summary>
-    private static byte[] CanvasRegion(PdfDocument doc, int page, int pageWidth, int pageHeight, int rotation, int x, int y, int w, int h)
+    internal static byte[] CanvasRegion(PdfDocument doc, int page, int pageWidth, int pageHeight, int rotation,
+        int x, int y, int w, int h, int flags = EasyPDF.Interop.Pdfium.FlagAnnot)
     {
         return PdfEngine.Instance.Invoke(() =>
         {
-            using var canvas = doc.RenderCanvas(page, pageWidth, pageHeight, rotation, x, y, w, h, keepPage: true, out var ok);
+            using var canvas = doc.RenderCanvas(page, pageWidth, pageHeight, rotation, x, y, w, h, keepPage: true, out var ok, flags);
             if (!ok) throw new InvalidOperationException("The canvas did not render.");
             var buffer = new byte[w * h * 4];
             for (var row = 0; row < h; row++)

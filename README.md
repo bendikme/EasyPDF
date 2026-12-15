@@ -49,12 +49,20 @@ follows every kind of link a PDF can hold.
   device paths, alternate data streams and names Windows would quietly change are refused; and
   network paths are not touched (which would hand Windows credentials to the server) until the
   user agrees.
-- **Edit mode.** Click the pencil or press Ctrl+E to draw with a red pen, drag a yellow
-  highlight over an area, or click to add a text note. Done or Esc returns to reading with
-  the marks still visible. Undo and redo work across pages. Ctrl+S saves a separate PDF with
-  printable ink, highlight and free-text annotations. The original stays open and untouched.
-  EasyPDF can undo marks made in this session. Existing page text and saved annotations stay
-  as they were. The PDF must allow comments.
+- **Edit mode.** Click the pencil or press Ctrl+E. Choose **Edit text** and click a line to
+  change it, or click empty space to add text. Enter applies the change, Shift+Enter adds
+  a line and Esc cancels. Text stays searchable. EasyPDF edits one PDF text object at a time,
+  so a sentence may be split into several pieces. Surrounding paragraphs keep their positions.
+  New text and characters missing from the original font use the bundled Roboto font.
+- **Vector graphics.** Draw lines, rectangles, ellipses and freehand paths. Use **Select**
+  to click a path or text object, then drag it to move it, drag a corner to resize it or
+  press Delete. The colour and size controls change the selection or set the style for new
+  objects. The tools work on top-level page objects. Scans, outlined letters and text inside
+  nested forms cannot be edited as text.
+- **Comments and saving.** Pen, Highlight and Note add printable annotations. PDF permissions
+  control commenting and editing separately. Undo and redo work across pages for this session.
+  Done returns to reading. Ctrl+S saves a separate PDF and leaves the original open and
+  untouched. Editing a drawing saves a PDF copy and leaves the DWG or DXF file unchanged.
 - **Find, select, copy.** Search highlights every match and steps through them (Enter / F3),
   starting at the page being read; match case and whole words are in the menu. Text can be
   selected by dragging (across pages too), by double-click (a word) or triple-click (a line), and
@@ -134,6 +142,11 @@ follows every kind of link a PDF can hold.
   what lies outside its window, where that leaves out a good part. Big fonts (SHX for Asian
   scripts), images, wipeouts, 3D solids and proxy objects are not drawn. Nothing of it is
   loaded until a file turns out not to be a PDF, so opening a PDF costs what it always did.
+- **Navigating large drawings.** Hold the middle mouse button and drag to pan across a DWG
+  or DXF, even over text. At deep zoom EasyPDF uses a spatial index to skip distant geometry
+  and reuses nearby geometry as you pan. Visible tiles take priority. Once they are ready,
+  the viewer can prepare a narrow margin around the screen. Search and printing use the
+  complete drawing. Pages with direct content edits use the full renderer.
 - **Outline and pages.** The sidebar shows the document's outline, or thumbnails of its pages
   that follow the page being read; compact rows fit half as many again into it. The scroll bar
   has a lane of its own, so it never covers the selected row.
@@ -259,6 +272,9 @@ settings and the log in another folder.
 | Ctrl+O, Ctrl+N, Ctrl+W | Open, new window, close window |
 | Ctrl+F, Enter / F3, Shift+Enter / Shift+F3, Esc | Find, next match, previous match, clear |
 | Ctrl+E, Esc | Toggle edit mode, return to reading |
+| Enter, Shift+Enter, Esc while editing text | Apply, insert a line break, cancel |
+| Delete with an object selected | Remove the selected text or path |
+| Middle-button drag in a drawing | Pan |
 | Ctrl+Z, Ctrl+Y | Undo, redo an edit |
 | Ctrl+S | Save an edited PDF copy |
 | Ctrl+G | Go to page |

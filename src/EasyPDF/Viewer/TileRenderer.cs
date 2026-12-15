@@ -121,6 +121,14 @@ public sealed unsafe class TileRenderer
         _delivered.Clear();
     }
 
+    // Called after the edit ran on the engine thread. Every old tile is now
+    // either cached or queued for delivery, never still being rendered.
+    internal void InvalidatePage(int page)
+    {
+        if (!_arrivals.IsEmpty) Drain();
+        DropOtherScales(page, -1, 0);
+    }
+
     public bool TryGet(TileKey key, out Tile tile) => _cache.TryGetValue(key, out tile!);
 
     /// <summary>The tiles held for a page, at any scale.</summary>

@@ -7,9 +7,12 @@ namespace EasyPDF.Views;
 
 public partial class MainWindow
 {
-    private void Print()
+    private async void Print()
     {
+        FinishTextEdit(true);
         if (_document is not { } document) return;
+        if (View.ApplyingContent && !await View.ContentUpdate) return;
+        if (_document != document || _inlineText != null) return;
         try
         {
             var handle = new WindowInteropHelper(this).Handle;

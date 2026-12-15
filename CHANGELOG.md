@@ -3,6 +3,12 @@
 What changed in each release of EasyPDF. The release workflow puts a version's section in the
 notes of its GitHub release, so every version tagged needs one here.
 
+## 1.6.0 - 2026-12-15
+
+- Press Ctrl+E and choose Edit text to change existing PDF text or click empty space to type. Enter applies the change, Shift+Enter adds a line and Esc cancels. Text stays searchable. Editing works on individual page text objects and leaves surrounding paragraphs in place.
+- Draw lines, rectangles, ellipses and freehand paths. Use Select to move, resize, recolour or delete text and vector paths. Adjust text size or line width from the toolbar. Ctrl+S saves a separate PDF.
+- Pan across large DWG and DXF drawings with the middle mouse button. At deep zoom EasyPDF skips distant geometry, reuses nearby drawing data and gives visible tiles priority.
+
 ## 1.5.0 - 2026-12-15
 
 - Click the pencil or press Ctrl+E to draw, highlight an area or add a text note. Press Esc to return to reading. Existing PDF text stays unchanged.

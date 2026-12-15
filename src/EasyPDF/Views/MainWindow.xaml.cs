@@ -60,6 +60,15 @@ public partial class MainWindow : Window
             ContentRendered += (_, _) => StartupTrace.Mark("window-rendered");
         }
         View.EditsChanged += UpdateEditBar;
+        View.EditTextRequested += ShowTextEditor;
+        View.RestoreDraft += (run, text) =>
+        {
+            View.SetTool(EditTool.Type);
+            ShowTextEditor(run, run.Bounds.TopLeft);
+            if (_inlineText != null) _inlineText.Text = text;
+        };
+        View.EditProblem += ShowToast;
+        View.ContentChanged += OnContentChanged;
         View.RequestNote = () =>
         {
             var dialog = new NoteDialog { Owner = this };
@@ -672,6 +681,18 @@ public partial class MainWindow : Window
         var shift = mods.HasFlag(ModifierKeys.Shift);
         var alt = mods.HasFlag(ModifierKeys.Alt);
         var inText = Keyboard.FocusedElement is TextBox;
+        if (_inlineText != null)
+        {
+            if (key == Key.Escape || key == Key.Enter && !shift)
+            {
+                FinishTextEdit(key != Key.Escape);
+                View.Focus();
+                e.Handled = true;
+                return;
+            }
+            if (ctrl && key is Key.S or Key.P or Key.W or Key.O or Key.E) FinishTextEdit(true);
+            else return;
+        }
 
         bool Do(Action action)
         {
@@ -684,6 +705,8 @@ public partial class MainWindow : Window
             (Key.O, true, false, false) => Do(ShowOpenDialog),
             (Key.N, true, false, false) => Do(() => _app.OpenEmptyWindow(this)),
             (Key.W, true, false, false) => Do(Close),
+            (Key.Delete, false, false, false) when !inText && View.SelectedObject != null => Do(View.DeleteObject),
+            (Key.Escape, false, false, false) when !inText && View.SelectedObject != null => Do(View.ClearObjectSelection),
             (Key.E, true, false, false) when HasDocument => Do(ToggleEditing),
             (Key.S, true, false, false) when HasDocument => Do(SaveCopy),
             (Key.Z, true, false, false) when !inText && View.CanUndo => Do(View.UndoEdit),

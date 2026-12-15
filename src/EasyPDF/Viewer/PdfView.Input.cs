@@ -279,6 +279,7 @@ public sealed partial class PdfView
         var missing = _pressInfoMissing;
         EndPointerGesture();
 
+        if (gesture == Gesture.Panning && _document?.IsDrawing == true) UpdateViewport();
         var click = gesture == Gesture.Pressed;
         if (click)
         {
@@ -505,8 +506,26 @@ public sealed partial class PdfView
                 break;
             case MouseButton.Middle:
                 Focus();
+                if (_document?.IsDrawing == true && _gesture == Gesture.None && CaptureMouse())
+                {
+                    StopAnimation();
+                    _pendingClick = null;
+                    _pressPoint = e.GetPosition(this);
+                    SetHover(null);
+                    BeginPanning();
+                    e.Handled = true;
+                }
                 break;
         }
+    }
+
+    protected override void OnMouseUp(MouseButtonEventArgs e)
+    {
+        base.OnMouseUp(e);
+        if (e.ChangedButton != MouseButton.Middle || _gesture != Gesture.Panning) return;
+        PointerUp(e.GetPosition(this));
+        if (Tool != null) Cursor = ToolCursor;
+        e.Handled = true;
     }
 
     protected override void OnMouseRightButtonUp(MouseButtonEventArgs e)

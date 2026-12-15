@@ -725,9 +725,63 @@ Detaljene står i {1}.</value>
     <value>Kunne ikke lagre den redigerte PDF-filen.</value>
   </data>
   <data name="Edit_Protected" xml:space="preserve">
-    <value>Denne PDF-filen tillater ikke kommentarer.</value>
+    <value>Denne PDF-filen begrenser redigering.</value>
   </data>
   <data name="Edit_Update" xml:space="preserve">
     <value>Lagre eller forkast endringene før du starter EasyPDF på nytt.</value>
+  </data>
+  <data name="Edit_Type" xml:space="preserve">
+    <value>Rediger tekst</value>
+  </data>
+  <data name="Edit_TypeTip" xml:space="preserve">
+    <value>Klikk på tekst for å redigere, eller på et tomt område for å skrive. Enter lagrer, Shift+Enter gir linjeskift, Esc avbryter.</value>
+  </data>
+  <data name="Edit_Select" xml:space="preserve">
+    <value>Velg</value>
+  </data>
+  <data name="Edit_SelectTip" xml:space="preserve">
+    <value>Klikk på tekst eller en figur for å velge. Dra for å flytte, dra i et hjørne for å endre størrelse, eller trykk Delete.</value>
+  </data>
+  <data name="Edit_Line" xml:space="preserve">
+    <value>Linje</value>
+  </data>
+  <data name="Edit_Box" xml:space="preserve">
+    <value>Rektangel</value>
+  </data>
+  <data name="Edit_Oval" xml:space="preserve">
+    <value>Ellipse</value>
+  </data>
+  <data name="Edit_Path" xml:space="preserve">
+    <value>Frihåndskurve</value>
+  </data>
+  <data name="Edit_Note" xml:space="preserve">
+    <value>Notat</value>
+  </data>
+  <data name="Edit_Delete" xml:space="preserve">
+    <value>Slett objekt</value>
+  </data>
+  <data name="Edit_Ink" xml:space="preserve">
+    <value>Tegnefarge</value>
+  </data>
+  <data name="Edit_Weight" xml:space="preserve">
+    <value>Linjebredde i punkter</value>
+  </data>
+  <data name="Edit_Size" xml:space="preserve">
+    <value>Tekststørrelse i punkter</value>
+  </data>
+  <data name="Edit_ObjectFailed" xml:space="preserve">
+    <value>EasyPDF kunne ikke utføre endringen. Originalfilen er uendret.</value>
+  </data>
+  <data name="Edit_Characters" xml:space="preserve">
+    <value>Skriften kan ikke vise alle tegnene. Prøv en annen skrivemåte.</value>
+  </data>
+  <data name="Edit_ObjectHelp" xml:space="preserve">
+    <value>Dra for å flytte • Dra et hjørne for å endre størrelse • Delete for å slette</value>
+  </data>
+  <data name="Edit_NoObject" xml:space="preserve">
+    <value>Velg tekst eller en vektorfigur på siden.</value>
+  </data>
+  <data name="Edit_TypeHelp" xml:space="preserve">
+    <value>Enter for å bruke  ·  Shift+Enter for ny linje  ·  Esc for å avbryte</value>
   </data>
 </root>

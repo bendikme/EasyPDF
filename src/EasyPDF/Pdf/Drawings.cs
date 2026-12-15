@@ -48,6 +48,7 @@ internal static class Drawings
 
             var drawing = DrawingConverter.Convert(data, Path.GetFileNameWithoutExtension(path), Path.GetDirectoryName(path));
             var source = FileSource.FromMemory(drawing.Pdf, file.Length);
+            source.DrawingDetail = drawing.Detail;
             file.Dispose();
             AppLog.Info($"{Path.GetFileName(path)}: AutoCAD {drawing.Version} drawing, {drawing.Pages} pages, {drawing.Pdf.Length >> 10} KiB as PDF, in {System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds:0} ms{(held ? " without collecting" : "")}.");
             var missing = drawing.Fonts.Where(f => f.Value is null).Select(f => f.Key).ToList();

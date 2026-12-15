@@ -27,10 +27,97 @@ internal static class DrawingChecks
         ("A line continuing from the one before it still reaches from its start", ContinuedLineReach),
         ("A block's draw-order table is followed, read once", DrawOrder),
         ("A viewport is given only what shows in it, and draws the same pixels", ViewportViews),
+        ("DWG deep zoom culls distant geometry and reuses a pan window", DrawingDetail),
         ("The collector is held off while a drawing is read, and let go after", CollectorHeld),
     ];
 
     // ===================================================================== speed
+
+    private static void DrawingDetail()
+    {
+        var drawing = new CadDocument();
+        var model = drawing.ModelSpace;
+        var block = new BlockRecord("Details");
+        drawing.BlockRecords.Add(block);
+        var random = new Random(412);
+        for (var i = 0; i < 60000; i++)
+        {
+            var x = random.Next(10000);
+            var y = random.Next(10000);
+            var owner = i < 40000 ? model : block;
+            owner.Entities.Add(new Line(new XYZ(x, y, 0), new XYZ(x + 14, y + 10, 0)));
+        }
+        block.Entities.Add(new Circle { Center = new XYZ(5000, 5000, 0), Radius = 48, Color = new Color(5) });
+        model.Entities.Add(new Insert(block) { InsertPoint = new XYZ(12, 5, 0) });
+        model.Entities.Add(new Line(new XYZ(1, 4999, 0), new XYZ(10000, 5000, 0)) { Color = new Color(1) });
+        model.Entities.Add(new TextEntity { Value = "ABC", InsertPoint = new XYZ(5010, 5010, 0), Height = 12 });
+        var dwg = Path.Combine(Temp, "detail.dwg");
+        DwgWriter.Write(dwg, drawing);
+        var doc = Open(dwg);
+        try
+        {
+            // The generated DWG has no annotations. Turning the annotation flag off
+            // bypasses the drawing index and gives a full-page rendering as reference.
+            byte[] Tile(int rotation, int dx, bool full, int edge = 64000) =>
+                EngineChecks.CanvasRegion(doc, 0, edge, edge, rotation, (edge - 512) / 2 + dx, (edge - 512) / 2,
+                    512, 512, full ? 0 : EasyPDF.Interop.Pdfium.FlagAnnot);
+            Tile(0, 0, true);
+            var fullTime = new System.Diagnostics.Stopwatch();
+            var detailTime = new System.Diagnostics.Stopwatch();
+            for (var rotation = 0; rotation < 4; rotation++)
+            foreach (var dx in new[] { 0, 512, 3072, -1536 })
+            {
+                fullTime.Start();
+                var reference = Tile(rotation, dx, true);
+                fullTime.Stop();
+                var builds = doc.DetailBuilds;
+                detailTime.Start();
+                var detail = Tile(rotation, dx, false);
+                detailTime.Stop();
+                Check(reference.AsSpan().SequenceEqual(detail), $"same pixels at {rotation}, {dx}");
+                if (dx == 512 && rotation == 0) Equal(doc.DetailBuilds, builds, "adjacent tile reuses parsed window");
+            }
+            Check(doc.DetailBuilds > 0, "used the spatial index");
+            var before = doc.DetailBuilds;
+            for (var rotation = 0; rotation < 4; rotation++)
+                Check(Tile(rotation, 0, true, 8000).AsSpan().SequenceEqual(Tile(rotation, 0, false, 8000)),
+                    $"same pixels with a page-sized canvas at {rotation}");
+            Check(doc.DetailBuilds > before, "also used the index with a page-sized canvas");
+            Console.WriteLine($"     16 deep-zoom tiles on 60,000 lines, full {fullTime.Elapsed.TotalMilliseconds:0.0} ms, indexed {detailTime.Elapsed.TotalMilliseconds:0.0} ms");
+        }
+        finally { Await(doc.CloseAsync()); }
+
+        var window = App.OpenEmptyWindow(null);
+        window.Width = 1100;
+        window.Height = 820;
+        Pump(30);
+        Check(Await(window.OpenAsync(dwg)), "open large DWG in viewer");
+        var view = window.PageView;
+        void Settle() => PumpUntil(() => view.IsScreenComplete() && !view.Tiles.IsBusy, "DWG tiles", 20000);
+        Settle();
+        view.SetZoom(32);
+        view.ScrollTo(view.Layout!.Width(0) / 2, view.Layout.Height(0) / 2, animate: false);
+        Settle();
+        Check(window.Document!.DetailBuilds > 0, "viewer uses detail rendering");
+        var start = new System.Windows.Point(900, 300);
+        var origin = view.Offset;
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        for (var pass = 0; pass < 8; pass++)
+        {
+            Check(view.PointerDown(start, 1, false), "start drag");
+            for (var step = 1; step <= 8; step++)
+            {
+                view.PointerMove(new System.Windows.Point(start.X - step * 64, start.Y - step * 8));
+                PumpUntil(() => view.IsScreenComplete(), "panned pixels", 10000);
+            }
+            view.PointerUp(new System.Windows.Point(start.X - 512, start.Y - 64));
+        }
+        watch.Stop();
+        Settle();
+        Check(view.Offset.X > origin.X + 3000 && view.Offset.Y > origin.Y, "dragged in both axes");
+        Check(view.Tiles.CachedBytes <= view.Tiles.Budget, "pan stays within tile budget");
+        Console.WriteLine($"     64 DWG drag steps, {watch.Elapsed.TotalMilliseconds / 64:0.0} ms/step, {view.Tiles.CachedBytes >> 20} MiB of {view.Tiles.Budget >> 20} MiB in tiles");
+    }
 
     private static void QuickNumbers()
     {

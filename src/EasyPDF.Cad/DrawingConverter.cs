@@ -19,7 +19,10 @@ public enum DrawingKind
 /// A drawing as a PDF: the file, and what it was made from - among that, each SHX font its text
 /// uses and the file it was found in (null: not found, drawn in another).
 /// </summary>
-public sealed record DrawingPdf(byte[] Pdf, int Pages, string Version, IReadOnlyDictionary<string, string?> Fonts);
+public sealed record DrawingPdf(byte[] Pdf, int Pages, string Version, IReadOnlyDictionary<string, string?> Fonts)
+{
+    public Func<int, double, double, double, double, byte[]>? Detail { get; internal init; }
+}
 
 /// <summary>Why a drawing could not be shown: a version not read, or a file that is not one.</summary>
 public sealed class DrawingException(string message, Exception? inner = null) : Exception(message, inner);
@@ -150,7 +153,9 @@ public static class DrawingConverter
             content.Append(CultureInfo.InvariantCulture,
                 $"q {Num6(m.A)} {Num6(m.B)} {Num6(m.C)} {Num6(m.D)} {PdfFile.Num(m.E)} {PdfFile.Num(m.F)} cm /{page.Form} Do Q\n");
             var contentNumber = pdf.Reserve();
-            pdf.Stream(contentNumber, "", Encoding.ASCII.GetBytes(content.ToString()));
+            var bytes = Encoding.ASCII.GetBytes(content.ToString());
+            renderer.Detail.AddPage(page.Form, page.Place, page.Width, page.Height, bytes);
+            pdf.Stream(contentNumber, "", bytes);
             var number = pdf.Reserve();
             pdf.Object(number,
                 $"<< /Type /Page /Parent {pagesRoot} 0 R /MediaBox [0 0 {PdfFile.Num(page.Width)} {PdfFile.Num(page.Height)}] /Resources {resources} 0 R /Contents {contentNumber} 0 R >>");
@@ -161,11 +166,7 @@ public static class DrawingConverter
         // What every page and form draws with: the font, and every block.
         var xobjects = new StringBuilder();
         foreach (var (name, number) in renderer.FormNames) xobjects.Append(CultureInfo.InvariantCulture, $"/{name} {number} 0 R ");
-        pdf.Object(resources, $"<< /Font << /{DrawingRenderer.FontName} {font} 0 R >> /XObject << {xobjects}>> >>");
-
-        var widths = string.Join(" ", CadText.Widths);
-        pdf.Object(font, $"<< /Type /Font /Subtype /TrueType /BaseFont /Arial /FirstChar 32 /LastChar 255 /Widths [{widths}] /Encoding /WinAnsiEncoding /FontDescriptor {fontDescriptor} 0 R >>");
-        pdf.Object(fontDescriptor, "<< /Type /FontDescriptor /FontName /Arial /Flags 32 /FontBBox [-665 -325 2000 1006] /ItalicAngle 0 /Ascent 905 /Descent -212 /CapHeight 716 /StemV 80 >>");
+        WriteResources(pdf, resources, font, fontDescriptor, xobjects);
 
         // The layouts by name: a bookmark each, and each page's label.
         var items = pages.Select(_ => pdf.Reserve()).ToList();
@@ -185,7 +186,18 @@ public static class DrawingConverter
         var version = VersionName(doc.Header.Version);
         pdf.Object(info, $"<< /Title {PdfFile.TextString(title)} /Creator {PdfFile.TextString($"AutoCAD drawing ({version})")} /Producer (EasyPDF) >>");
 
-        return new DrawingPdf(pdf.Finish(catalog, info), pages.Count, version, fonts.Used);
+        var result = pdf.Finish(catalog, info);
+        renderer.Detail.Bind(result);
+        return new DrawingPdf(result, pages.Count, version, fonts.Used) { Detail = renderer.Detail.Build };
+    }
+
+    internal static void WriteResources(PdfFile pdf, int resources, int font, int fontDescriptor, StringBuilder xobjects)
+    {
+        pdf.Object(resources, $"<< /Font << /{DrawingRenderer.FontName} {font} 0 R >> /XObject << {xobjects}>> >>");
+
+        var widths = string.Join(" ", CadText.Widths);
+        pdf.Object(font, $"<< /Type /Font /Subtype /TrueType /BaseFont /Arial /FirstChar 32 /LastChar 255 /Widths [{widths}] /Encoding /WinAnsiEncoding /FontDescriptor {fontDescriptor} 0 R >>");
+        pdf.Object(fontDescriptor, "<< /Type /FontDescriptor /FontName /Arial /Flags 32 /FontBBox [-665 -325 2000 1006] /ItalicAngle 0 /Ascent 905 /Descent -212 /CapHeight 716 /StemV 80 >>");
     }
 
     private static string Num6(double value) =>
@@ -390,9 +402,10 @@ public static class DrawingConverter
         box.MinY -= boxPad;
         box.MaxX += boxPad;
         box.MaxY += boxPad;
-        pdf.Stream(number,
+        var offset = pdf.Stream(number,
             $"/Type /XObject /Subtype /Form /BBox [{PdfFile.Num(box.MinX)} {PdfFile.Num(box.MinY)} {PdfFile.Num(box.MaxX)} {PdfFile.Num(box.MaxY)}] /Resources {resources} 0 R",
             content.Bytes);
+        renderer.Detail.AddForm(name, number, offset, box, content);
         renderer.FormNames.Add((name, number));
 
         var place = Affine.Translate(-originX, -originY).Then(Affine.Scale(unit, unit));

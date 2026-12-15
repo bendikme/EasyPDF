@@ -441,6 +441,7 @@ public sealed partial class PdfView : FrameworkElement, IScrollInfo
         }
 
         _settling = true;
+        if (_document?.IsDrawing == true) _tiles.SetPlan([]);
         _settleTimer.Stop();
         _settleTimer.Start();
     }

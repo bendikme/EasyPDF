@@ -725,9 +725,63 @@ The details are in {1}.</value>
     <value>Could not save the edited PDF.</value>
   </data>
   <data name="Edit_Protected" xml:space="preserve">
-    <value>This PDF does not allow comments.</value>
+    <value>This PDF restricts editing.</value>
   </data>
   <data name="Edit_Update" xml:space="preserve">
     <value>Save or discard your edits before restarting EasyPDF.</value>
+  </data>
+  <data name="Edit_Type" xml:space="preserve">
+    <value>Edit text</value>
+  </data>
+  <data name="Edit_TypeTip" xml:space="preserve">
+    <value>Click text to edit it or click empty space to type. Enter applies, Shift+Enter adds a line, Esc cancels.</value>
+  </data>
+  <data name="Edit_Select" xml:space="preserve">
+    <value>Select</value>
+  </data>
+  <data name="Edit_SelectTip" xml:space="preserve">
+    <value>Click text or a path to select it. Drag to move, drag a corner to resize, or press Delete.</value>
+  </data>
+  <data name="Edit_Line" xml:space="preserve">
+    <value>Line</value>
+  </data>
+  <data name="Edit_Box" xml:space="preserve">
+    <value>Rectangle</value>
+  </data>
+  <data name="Edit_Oval" xml:space="preserve">
+    <value>Ellipse</value>
+  </data>
+  <data name="Edit_Path" xml:space="preserve">
+    <value>Freehand path</value>
+  </data>
+  <data name="Edit_Note" xml:space="preserve">
+    <value>Note</value>
+  </data>
+  <data name="Edit_Delete" xml:space="preserve">
+    <value>Delete object</value>
+  </data>
+  <data name="Edit_Ink" xml:space="preserve">
+    <value>Drawing colour</value>
+  </data>
+  <data name="Edit_Weight" xml:space="preserve">
+    <value>Line width in points</value>
+  </data>
+  <data name="Edit_Size" xml:space="preserve">
+    <value>Text size in points</value>
+  </data>
+  <data name="Edit_ObjectFailed" xml:space="preserve">
+    <value>EasyPDF could not apply this change. The original file is unchanged.</value>
+  </data>
+  <data name="Edit_Characters" xml:space="preserve">
+    <value>This font cannot show all the characters. Try a different spelling.</value>
+  </data>
+  <data name="Edit_ObjectHelp" xml:space="preserve">
+    <value>Drag to move • Drag a corner to resize • Delete to remove</value>
+  </data>
+  <data name="Edit_NoObject" xml:space="preserve">
+    <value>Select a text object or vector path on the page.</value>
+  </data>
+  <data name="Edit_TypeHelp" xml:space="preserve">
+    <value>Enter to apply  ·  Shift+Enter for a new line  ·  Esc to cancel</value>
   </data>
 </root>

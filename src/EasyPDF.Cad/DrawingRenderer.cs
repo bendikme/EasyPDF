@@ -48,6 +48,7 @@ internal sealed class DrawingRenderer
 
     /// <summary>Every form written, by name, for the resources every page and form share.</summary>
     public List<(string Name, int Number)> FormNames { get; } = [];
+    internal DrawingDetail Detail { get; } = new();
 
     /// <summary>
     /// A block written as a form: its name in the resources, the box of what it draws, the box
@@ -264,9 +265,10 @@ internal sealed class DrawingRenderer
 
         var number = _pdf.Reserve();
         var name = $"X{number}";
-        _pdf.Stream(number,
+        var offset = _pdf.Stream(number,
             $"/Type /XObject /Subtype /Form /BBox [{PdfFile.Num(box.MinX)} {PdfFile.Num(box.MinY)} {PdfFile.Num(box.MaxX)} {PdfFile.Num(box.MaxY)}] /Resources {_resources} 0 R",
             content.Bytes);
+        Detail.AddForm(name, number, offset, box, content);
         FormNames.Add((name, number));
         return new Form(name, box, pieces is null ? content.Bounds : DrawingConverter.Extents(pieces, content.Bounds),
             content.Length + content.Nested, content.MaxLineWidth);

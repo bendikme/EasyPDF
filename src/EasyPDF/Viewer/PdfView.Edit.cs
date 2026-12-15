@@ -33,45 +33,57 @@ public sealed partial class PdfView
         _edits.Clear();
         _redo.Clear();
         _savedThrough = null;
+        ContentUpdate = Task.FromResult(true);
+        _pendingRun = null;
         EditsChanged?.Invoke();
     }
+
+    private Cursor ToolCursor => Tool switch
+    {
+        EditTool.Text or EditTool.Type => Cursors.IBeam,
+        null or EditTool.Select => Cursors.Arrow,
+        _ => Cursors.Cross,
+    };
 
     internal void SetTool(EditTool? tool)
     {
         EndPointerGesture();
+        ClearObjectSelection();
         _pendingClick = null;
         SetHover(null);
         Tool = tool;
         IsManipulationEnabled = tool is null;
         if (tool is not null) ClearSelection();
-        Cursor = tool switch { EditTool.Text => Cursors.IBeam, null => Cursors.Arrow, _ => Cursors.Cross };
+        Cursor = ToolCursor;
         RefreshPointer();
     }
 
     internal void UndoEdit()
     {
-        if (!CanUndo) return;
+        if (!CanUndo || ApplyingContent) return;
         _redo.Push(_edits[^1]);
         _edits.RemoveAt(_edits.Count - 1);
-        RefreshEdits();
+        RefreshEdits(_redo.Peek());
     }
 
     internal void RedoEdit()
     {
-        if (!_redo.TryPop(out var edit)) return;
+        if (ApplyingContent || !_redo.TryPop(out var edit)) return;
         _edits.Add(edit);
-        RefreshEdits();
+        RefreshEdits(edit);
     }
 
     private void CommitEdit(PageEdit edit)
     {
         _redo.Clear();
         _edits.Add(edit);
-        RefreshEdits();
+        RefreshEdits(edit);
     }
 
-    private void RefreshEdits()
+    private void RefreshEdits(PageEdit edit)
     {
+        ClearObjectSelection();
+        if (edit.IsContent) ContentUpdate = UpdateContent(edit);
         RedrawOverlays();
         EditsChanged?.Invoke();
     }
@@ -79,8 +91,14 @@ public sealed partial class PdfView
     private bool BeginEdit(Point point, EditTool tool)
     {
         if (_document is not { } document || DocumentPoint(point) is not { Inside: true } hit) return false;
+        if (ApplyingContent && tool is not (EditTool.Select or EditTool.Type)) return false;
         var size = document.PageSizes[hit.Page];
         var start = new Point(hit.X * size.Width, hit.Y * size.Height);
+        if (tool is EditTool.Type or EditTool.Select && !BeginObjectDrag(hit.Page, start))
+        {
+            _ = PickObject(document, hit.Page, start, tool);
+            return false;
+        }
         if (tool == EditTool.Text)
         {
             var text = RequestNote?.Invoke();
@@ -100,7 +118,7 @@ public sealed partial class PdfView
         var size = _document!.PageSizes[hit.Page];
         var next = new Point(hit.X * size.Width, hit.Y * size.Height);
         if (_stroke[^1] == next) return;
-        if (Tool == EditTool.Highlight && _stroke.Count == 2) _stroke[1] = next;
+        if (Tool is not (EditTool.Pen or EditTool.Path) && _stroke.Count == 2) _stroke[1] = next;
         else _stroke.Add(next);
         if (_visuals.TryGetValue(_editPage, out var visual)) DrawOverlay(visual);
     }
@@ -129,12 +147,21 @@ public sealed partial class PdfView
             if (area.Width < 1 || area.Height < 1) return;
             points = [area.TopLeft, area.BottomRight];
         }
-        CommitEdit(new PageEdit(_editPage, Tool!.Value, points));
+        if (Tool == EditTool.Select) TransformSelection(points[0], points[1]);
+        else if (Tool is EditTool.Line or EditTool.Box or EditTool.Oval or EditTool.Path)
+        {
+            var box = new Rect(points[0], points[1]);
+            if (Tool is EditTool.Box or EditTool.Oval && (box.Width == 0 || box.Height == 0)) return;
+            if (Tool == EditTool.Box) points = [box.TopLeft, box.TopRight, box.BottomRight, box.BottomLeft];
+            if (Tool == EditTool.Oval) points = EllipsePoints(box);
+            CommitEdit(new PageEdit(_editPage, Tool.Value, points, Ink: DrawingInk, Weight: DrawingWidth));
+        }
+        else CommitEdit(new PageEdit(_editPage, Tool!.Value, points));
     }
 
     private void DrawEdits(DrawingContext dc, PageLayout layout, int page)
     {
-        if (_edits.Count == 0 && _stroke.Count == 0) return;
+        if (_edits.Count == 0 && _stroke.Count == 0 && SelectedObject is null) return;
         var size = _document!.PageSizes[page];
         var width = layout.Width(page);
         var height = layout.Height(page);
@@ -147,14 +174,16 @@ public sealed partial class PdfView
         dc.PushTransform(new MatrixTransform(matrix));
         foreach (var edit in _edits)
         {
-            if (edit.Page != page) continue;
+            if (edit.Page != page || edit.IsContent) continue;
             if (edit.Letters is { } letters) dc.DrawGeometry(Brushes.Black, null, letters);
             else DrawStroke(dc, edit.Tool, edit.Points);
         }
+        if (SelectedObject is { } selected && selected.Page == page) DrawSelection(dc, selected);
         if (_editPage == page && _stroke.Count > 1)
         {
             if (Tool == EditTool.Highlight) dc.DrawRectangle(HighlightFill, null, HighlightArea(page, _stroke));
-            else DrawStroke(dc, EditTool.Pen, _stroke);
+            else if (Tool == EditTool.Pen) DrawStroke(dc, EditTool.Pen, _stroke);
+            else if (Tool != EditTool.Select) DrawVectorPreview(dc);
         }
         dc.Pop();
         dc.Pop();

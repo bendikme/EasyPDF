@@ -24,15 +24,37 @@ internal sealed class Content
     private int _segments;
     private double _lastX = double.NaN, _lastY = double.NaN;
 
-    private Rgb? _stroke, _fill;
+    private Rgb? _stroke;
     private double _width = -1;
     private double[]? _dash;
-    private bool _dashSet;
 
     /// <summary>Applied to every point given from here on: where an object's own coordinates lie in this stream's.</summary>
     public Affine Local { get; set; } = Affine.Identity;
 
     public Bounds Bounds => _bounds;
+
+    // References into the original stream, in paint order. A disconnected stroke can
+    // be skipped independently, but subpaths left in the same stroke must paint once.
+    internal readonly List<DrawingDetail.Part> Parts = [];
+    internal readonly List<(string Name, Affine Place)> Children = [];
+    private Bounds _ink = Bounds.Empty;
+    private int _start, _style, _geometry;
+    private bool _insideClip;
+
+    private void StartInk()
+    {
+        if (_insideClip) return;
+        _start = _length;
+        _ink = Bounds.Empty;
+    }
+
+    private void EndInk(int child = -1)
+    {
+        if (_insideClip || !_ink.IsFinite || _start == _length) return;
+        var stroke = _path == PathKind.Stroke;
+        Parts.Add(new(_ink, _start, _length, stroke ? _style : -1, stroke ? _geometry : -1, child));
+        StartInk();
+    }
 
     private Bounds _piece = Bounds.Empty;
 
@@ -72,6 +94,7 @@ internal sealed class Content
     private void Grow(double x, double y)
     {
         if (_clipped) return;
+        _ink.Add(x, y);
         _bounds.Add(x, y);
         _piece.Add(x, y);
         _reach.Add(x, y);
@@ -80,6 +103,7 @@ internal sealed class Content
     private void Grow(Bounds box, Affine m)
     {
         if (_clipped) return;
+        _ink.Add(box, m);
         _bounds.Add(box, m);
         _piece.Add(box, m);
         _reach.Add(box, m);
@@ -121,35 +145,29 @@ internal sealed class Content
         }
 
         EndPath();
+        StartInk();
+        _style = _length;
+        // Each new path can be the first one in a detail view.
         _strokePath = number;
         StrokePaths?.Add(number);
-        if (_stroke != color)
+        _stroke = color;
+        _width = width;
+        _dash = dash;
+        Color(color);
+        Write(" RG\n");
+        Number(width);
+        Write(" w\n[");
+        if (dash is not null)
         {
-            Color(color);
-            Write(" RG\n");
-            _stroke = color;
-        }
-        if (_width != width)
-        {
-            Number(width);
-            Write(" w\n");
-            _width = width;
-        }
-        if (!SameDash(dash) || !_dashSet)
-        {
-            Write("[");
-            if (dash is not null)
+            foreach (var d in dash)
             {
-                foreach (var d in dash)
-                {
-                    Number(d);
-                    Write(" ");
-                }
+                Number(d);
+                Write(" ");
             }
-            Write("] 0 d\n");
-            _dash = dash;
-            _dashSet = true;
         }
+        Write("] 0 d\n");
+        _geometry = _length;
+        if (!_insideClip) _start = _geometry;
         _path = PathKind.Stroke;
         _segments = 0;
         _lastX = _lastY = double.NaN;
@@ -195,6 +213,7 @@ internal sealed class Content
     public void BeginFill(Rgb color)
     {
         EndPath();
+        StartInk();
         SetFill(color);
         _path = PathKind.Fill;
         _segments = 0;
@@ -203,10 +222,8 @@ internal sealed class Content
 
     private void SetFill(Rgb color)
     {
-        if (_fill == color) return;
         Color(color);
         Write(" rg\n");
-        _fill = color;
     }
 
     /// <summary>Ends the path being collected: strokes it, or fills it (even-odd, as AutoCAD fills hatches).</summary>
@@ -215,10 +232,12 @@ internal sealed class Content
         switch (_path)
         {
             case PathKind.Stroke:
+                EndInk();
                 if (_segments > 0) Write("S\n");
                 break;
             case PathKind.Fill:
                 if (_segments > 0) Write("f*\n");
+                EndInk();
                 break;
             case PathKind.Clip:
                 Write(_segments > 0 ? "W* n\n" : "0 0 0 0 re W n\n");
@@ -236,6 +255,8 @@ internal sealed class Content
     public void BeginClip()
     {
         EndPath();
+        StartInk();
+        _insideClip = true;
         Write("q\n");
         _path = PathKind.Clip;
         _segments = 0;
@@ -248,10 +269,11 @@ internal sealed class Content
         EndPath();
         Write("Q\n");
         _clipped = false;
-        _stroke = _fill = null;
+        _insideClip = false;
+        EndInk();
+        _stroke = null;
         _width = -1;
         _dash = null;
-        _dashSet = false;
     }
 
     // ===================================================================== geometry
@@ -267,6 +289,7 @@ internal sealed class Content
             return;
         }
 
+        if (_path == PathKind.Stroke && _segments > 0) EndInk();
         Point(px, py);
         Write(" m\n");
         _lastX = px;
@@ -352,15 +375,13 @@ internal sealed class Content
         var m = matrix.Then(Local);
         if (m.IsDegenerate) return;
         EndPath();
+        StartInk();
         SetFill(color);
         Write("BT /");
         Write(font);
         Write(" 1 Tf ");
-        if (horizontalScale != 1)
-        {
-            Number(horizontalScale * 100);
-            Write(" Tz ");
-        }
+        Number(horizontalScale * 100);
+        Write(" Tz ");
         Matrix(m);
         Write(" Tm (");
         foreach (var b in encoded)
@@ -388,6 +409,8 @@ internal sealed class Content
 
         var width = advance * horizontalScale;
         Grow(new Bounds { MinX = 0, MinY = -0.25, MaxX = Math.Max(width, 0.01), MaxY = 1, IsEmpty = false }, m);
+        _ink.Add(new Bounds { MinX = -1, MinY = -1, MaxX = width + 1, MaxY = 2 }, m);
+        EndInk();
     }
 
     /// <summary>
@@ -460,11 +483,15 @@ internal sealed class Content
         var m = matrix.Then(Local);
         if (m.IsDegenerate || box.IsEmpty) return;
         EndPath();
+        StartInk();
         Write("q ");
         Matrix(m);
         Write(" cm /");
         Write(name);
         Write(" Do Q\n");
+        _ink.Add(box, m);
+        Children.Add((name, m));
+        EndInk(Children.Count - 1);
         _bounds.Add(box, m);
         _piece.Add(core.IsEmpty ? box : core, m);
         _reach.Add(box, m);
@@ -477,6 +504,7 @@ internal sealed class Content
         var m = matrix.Then(Local);
         if (m.IsDegenerate || box.IsEmpty) return;
         EndPath();
+        StartInk();
         Write("q ");
         Point(Math.Min(x0, x1), Math.Min(y0, y1));
         Write(" ");
@@ -490,6 +518,8 @@ internal sealed class Content
         Write(" Do Q\n");
         Grow(x0, y0);
         Grow(x1, y1);
+        Children.Add((name, m));
+        EndInk(Children.Count - 1);
         Nested += weight;
     }
 
@@ -504,10 +534,9 @@ internal sealed class Content
     public void ResetState()
     {
         EndPath();
-        _stroke = _fill = null;
+        _stroke = null;
         _width = -1;
         _dash = null;
-        _dashSet = false;
     }
 
     // ===================================================================== writing

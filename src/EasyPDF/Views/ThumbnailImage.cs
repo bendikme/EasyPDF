@@ -86,6 +86,15 @@ public sealed class ThumbnailSource
         }
     }
 
+    internal event Action<int>? Invalidated;
+
+    internal void Invalidate(int page)
+    {
+        _cache.Remove(page);
+        if (_nodes.Remove(page, out var node)) _order.Remove(node);
+        Invalidated?.Invoke(page);
+    }
+
     private void Store(int page, BitmapSource bitmap)
     {
         _cache[page] = bitmap;
@@ -132,9 +141,15 @@ public sealed class ThumbnailImage : FrameworkElement
 
     private void StopWanting()
     {
-        if (_wanting is { } w) w.Source.Unwant(w.Page);
+        if (_wanting is { } w)
+        {
+            w.Source.Unwant(w.Page);
+            w.Source.Invalidated -= OnInvalidated;
+        }
         _wanting = null;
     }
+
+    private void OnInvalidated(int page) { if (page == PageIndex) Refresh(); }
 
     public ThumbnailSource? Source
     {
@@ -163,14 +178,15 @@ public sealed class ThumbnailImage : FrameworkElement
 
         if (!IsLoaded || Source is not { } source || PageIndex < 0 || double.IsNaN(Width) || double.IsNaN(Height)) return;
         var (w, h) = PixelSize();
+        source.Want(PageIndex);
+        _wanting = (source, PageIndex);
+        source.Invalidated += OnInvalidated;
         if (source.TryGet(PageIndex, w, h) is { } held)
         {
             _bitmap = held;
             return;
         }
 
-        source.Want(PageIndex);
-        _wanting = (source, PageIndex);
         _ = Load();
 
         async Task Load()
