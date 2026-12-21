@@ -24,7 +24,7 @@ public static partial class Program
     internal static string Temp = null!;
 
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    private static int Preview(string path)
+    private static int Preview(string path, string? archive = null)
     {
         App.Open(path, null);
         var window = App.Windows.OfType<ModelWindow>().Single();
@@ -33,6 +33,13 @@ public static partial class Program
         PumpUntil(() => Await(view.ExecuteScriptAsync("document.querySelector('button')?.hidden === false")) == "true", "model preview", 30000);
         Console.WriteLine("Model controls ready: " + Path.GetFileName(path) + " " +
             Await(view.ExecuteScriptAsync("document.querySelector('span').textContent")));
+        if (archive == null) return 0;
+        // PROJ-570: what the Pack and Go button does once the user has chosen the archive.
+        Console.WriteLine("Pack and Go offered: " + Await(view.ExecuteScriptAsync("!document.querySelector('#pack-and-go').hidden")));
+        Await(window.OpenArchive(archive));
+        PumpUntil(() => Await(view.ExecuteScriptAsync("document.body.dataset.shown")) == "\"2\"", "model preview with Pack and Go", 30000);
+        Console.WriteLine("With Pack and Go: " + Await(view.ExecuteScriptAsync("document.querySelector('span').textContent")) +
+            " | unresolved: " + Await(view.ExecuteScriptAsync("document.querySelector('span').title")));
         return 0;
     }
 
@@ -68,6 +75,7 @@ public static partial class Program
         try
         {
             if (args is ["--preview", var path]) return Preview(path);
+            if (args is ["--preview", var assembly, var archive]) return Preview(assembly, archive);
             if (args is ["--write-icon", var iconPath]) return Tools.WriteIcon(iconPath);
             if (args is ["--write-big", var bigPath]) { BigPdfWriter.Write(bigPath, 2000, needles: [499, 1499]); return 0; }
             if (args.Length > 0 && args[0] == "--screenshot") return Tools.Screenshots(args.Skip(1).ToArray());

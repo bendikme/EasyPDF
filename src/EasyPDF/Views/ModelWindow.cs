@@ -73,20 +73,51 @@ internal sealed class ModelWindow : Window
             if (e.Source != Page || e.TryGetWebMessageAsString() != "ready") return;
             var browser = _view.CoreWebView2;
             browser.WebMessageReceived -= SendModel;
-            using var input = new FileStream(FilePath, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, true);
-            if (input.Length is <= 0 or > (512L << 20)) throw new InvalidDataException();
-            using var buffer = browser.Environment.CreateSharedBuffer((ulong)input.Length);
-            using (var output = buffer.OpenStream())
-                await input.CopyToAsync(output, _closing.Token);
-            if (_closing.IsCancellationRequested) return;
-            browser.PostSharedBufferToScript(buffer, CoreWebView2SharedBufferAccess.ReadOnly, JsonSerializer.Serialize(new
+            if (Path.GetExtension(FilePath).Equals(".sldasm", StringComparison.OrdinalIgnoreCase))
+                browser.WebMessageReceived += SendArchive;
+            await Post(FilePath, 512L << 20, new
             {
                 ext = Path.GetExtension(FilePath)[1..].ToLowerInvariant(), lang = UiLanguage.Current,
                 saved = Strings.Model_Saved, partial = Strings.Model_Partial, picture = Strings.Model_Picture,
                 hint = Strings.Model_Hint, fit = Strings.Model_Home, reading = Strings.Model_Reading, failed = Strings.Model_Failed,
-            }));
+                packAndGo = Strings.Model_PackAndGo, packAndGoHint = Strings.Model_PackAndGoHint,
+                resolved = Strings.Model_Resolved, archiveFailed = Strings.Model_ArchiveFailed,
+            });
         }
         catch (Exception ex) { Failed(ex); }
+    }
+
+    // PROJ-570: the user chooses the assembly's Pack and Go archive. Only its bytes go to the page,
+    // which reads the part files named in the assembly from it in memory. Nothing is extracted to disk.
+    private async void SendArchive(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
+    {
+        try
+        {
+            if (e.Source != Page || e.TryGetWebMessageAsString() != "packandgo") return;
+            var dialog = new Microsoft.Win32.OpenFileDialog
+            {
+                Filter = "Pack and Go (*.zip)|*.zip",
+                InitialDirectory = Path.GetDirectoryName(FilePath),
+                CheckFileExists = true,
+            };
+            if (dialog.ShowDialog(this) != true || _closing.IsCancellationRequested) return;
+            await OpenArchive(dialog.FileName);
+        }
+        catch (Exception ex) { AppLog.Warn("Could not read the Pack and Go archive.", ex); }
+    }
+
+    internal Task OpenArchive(string path) => Post(path, 1L << 30, new { kind = "archive" });
+
+    private async Task Post(string path, long limit, object data)
+    {
+        var browser = _view.CoreWebView2;
+        using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, true);
+        if (input.Length <= 0 || input.Length > limit) throw new InvalidDataException();
+        using var buffer = browser.Environment.CreateSharedBuffer((ulong)input.Length);
+        using (var output = buffer.OpenStream())
+            await input.CopyToAsync(output, _closing.Token);
+        if (_closing.IsCancellationRequested) return;
+        browser.PostSharedBufferToScript(buffer, CoreWebView2SharedBufferAccess.ReadOnly, JsonSerializer.Serialize(data));
     }
 
     private void Failed(Exception ex)

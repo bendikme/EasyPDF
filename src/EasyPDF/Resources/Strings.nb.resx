@@ -451,6 +451,18 @@ Detaljene står i {1}.</value>
   <data name="Model_Hint" xml:space="preserve">
     <value>Dra for å snu, dra med høyre knapp for å flytte, rull for å zoome</value>
   </data>
+  <data name="Model_PackAndGo" xml:space="preserve">
+    <value>Pack and Go …</value>
+  </data>
+  <data name="Model_PackAndGoHint" xml:space="preserve">
+    <value>Åpne Pack and Go-arkivet (.zip) for sammenstillingen for å vise komponenter den ikke har lagret</value>
+  </data>
+  <data name="Model_Resolved" xml:space="preserve">
+    <value>{0} fra Pack and Go</value>
+  </data>
+  <data name="Model_ArchiveFailed" xml:space="preserve">
+    <value>Pack and Go-arkivet kunne ikke leses.</value>
+  </data>
   <data name="View_Action_NextPage" xml:space="preserve">
     <value>Neste side</value>
   </data>

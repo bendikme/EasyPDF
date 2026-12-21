@@ -1,6 +1,10 @@
 // Saved graphics only. Adapted from XRTC5/sldprt-export (MIT, see license.sldprt-export.txt)
-// and the cadmpeg container notes cited in sources.txt. No path in a file is ever opened.
+// and the cadmpeg container notes cited in sources.txt. No path in a file is ever opened:
+// a saved path is reduced to its file name, which is only compared with the names of a
+// Pack and Go archive the user supplied (packandgo.js).
 import { SaxesParser } from "saxes";
+import { baseName, crc32, readArchive } from "./packandgo.js";
+export { archiveLimits, readArchive } from "./packandgo.js";
 
 const identity = [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1];
 const utf16 = new TextDecoder("utf-16le");
@@ -8,11 +12,8 @@ const utf8 = new TextDecoder("utf-8", { fatal:true });
 const view = b => new DataView(b.buffer, b.byteOffset, b.length);
 const word = (v,i) => v.getUint32(i,true);
 function check(ok) { if (!ok) throw Error("Unsupported SolidWorks graphics"); }
-
-const crcTable = Uint32Array.from({ length:256 }, (_,n) => {
-  for (let i=0; i<8; i++) n = (n >>> 1) ^ ((n & 1) ? 0xedb88320 : 0);
-  return n;
-});
+// Names of unresolved instances are reported up to this many. The count is always complete.
+const listed = 200;
 
 // Read only requested streams. Check the expanded length while decompressing,
 // before trusting the header or allocating space for subsequent streams.
@@ -42,9 +43,10 @@ function streams(bytes) {
     const stream = new Blob([bytes.subarray(start,end)]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
     let offset=0, sum=-1;
     for await (const chunk of stream) {
+      check(offset + chunk.length <= size);
       out.set(chunk,offset);
       offset += chunk.length;
-      for (let j=0; j<chunk.length; j++) sum = crcTable[(sum ^ chunk[j]) & 255] ^ (sum >>> 8);
+      sum = crc32(chunk,sum);
     }
     check(offset === size && (~sum >>> 0) === crc);
     return out;
@@ -70,9 +72,9 @@ function instances(xml) {
   parser.on("doctype", () => check(false));
   parser.on("opentag", ({name,attributes:a}) => {
     check(++nodes <= 100000 && ++depth <= 64);
-    if (name === "swFile") files.set(a.id,a.swDocType);
+    if (name === "swFile") files.set(a.id,{ type:a.swDocType, name:baseName(a.swPath).slice(0,260) });
     if (name === "swModel") {
-      current = { name:a.swName, file:a.swFileRef, refs:[] };
+      current = { name:a.swName, file:a.swFileRef, configuration:a.swConfigurationName, refs:[] };
       models.set(a.id,current);
     }
     if (name === "swReference") current.refs.push(a);
@@ -80,27 +82,32 @@ function instances(xml) {
   });
   parser.on("closetag", ({name}) => { depth--; if (name === "swModel") current = null; });
   parser.write(utf8.decode(xml)).close();
-  const parts = [];
+  const parts = [], unresolved = [];
   let missing=0, visited=0;
+  const skip = (name, file, configuration, reason) => {
+    missing++;
+    if (unresolved.length < listed) unresolved.push({ name:String(name ?? "").slice(0,300), file, configuration, reason });
+  };
   function walk(model, prefix, parent, level) {
     check(level <= 24 && prefix.length <= 4096);
-    if (!model?.refs.length) { missing++; return; }
+    if (!model?.refs.length) { skip(prefix.slice(0,-1) || model?.name, files.get(model?.file)?.name, model?.configuration, "empty"); return; }
     for (const ref of model.refs) {
       check(++visited <= 20000);
       if (ref.swSuppressed === "YES" || ref.swHidden === "YES") continue;
       const child = models.get(ref.swModelRef);
       const matrix = transform(ref.swTransform,parent);
-      if (!child || !matrix) { missing++; continue; }
       const path = prefix + ref.swName + "-" + ref.swReferenceNumber + "@" + (level ? model.name : config.swReference || model.name);
+      const file = files.get(child?.file);
+      const configuration = (ref.swConfigurationName ?? child?.configuration)?.slice(0,100);
+      if (!child || !matrix) { skip(path, file?.name, configuration, "reference"); continue; }
       check(path.length <= 4096);
-      const type = files.get(child.file);
-      if (type === "ASSEMBLY") walk(child,path+"/",matrix,level+1);
-      else if (type === "PART") parts.push({ path, matrix, model:ref.swModelRef, number:visited });
-      else missing++;
+      if (file?.type === "ASSEMBLY") walk(child,path+"/",matrix,level+1);
+      else if (file?.type === "PART") parts.push({ path, matrix, model:ref.swModelRef, number:visited, file:file.name, configuration });
+      else skip(path, file?.name, configuration, "reference");
     }
   }
   walk(models.get(config?.swModelRef),"",identity,0);
-  return { parts, missing, configuration:config?.swName?.slice(0,100) };
+  return { parts, missing, unresolved, configuration:config?.swName?.slice(0,100) };
 }
 
 // The six descriptors must agree. The same marker is also used by unrelated records.
@@ -251,16 +258,76 @@ async function chunks(read, dir, parts) {
   }
 }
 
-export async function readSolidWorks(bytes,ext) {
+async function partGraphics(read) {
+  for (const name of ["Contents/DisplayLists","FaceTessellations"]) {
+    const b = await read(name);
+    const geometry = b && mesh(b,0,b.length);
+    if (geometry) return geometry;
+  }
+}
+
+// The configuration a part was last saved in, which its saved graphics show.
+async function savedConfiguration(read) {
+  const xml = await read("docProps/ISolidWorksInformation.xml",4<<20);
+  if (!xml) return;
+  const parser = new SaxesParser();
+  let inside = false, text = "", found, nodes = 0;
+  parser.on("doctype", () => check(false));
+  parser.on("opentag", ({name,attributes}) => {
+    check(++nodes <= 20000);
+    if (name === "property") inside = attributes.name === "SW-Configuration Name";
+  });
+  parser.on("text", t => { if (inside) text += t; });
+  parser.on("closetag", ({name}) => {
+    if (name === "property" && inside) { found ??= text.trim(); inside = false; text = ""; }
+  });
+  parser.write(utf8.decode(xml)).close();
+  return found || undefined;
+}
+
+// Uncached parts from the user's Pack and Go archive. A part is used only when exactly one
+// entry has the file name saved for the instance and its saved configuration is the one
+// the instance references. Everything else stays unresolved, with the reason.
+async function resolveFromArchive(archive, parts, unresolved) {
+  const loaded = new Map();
+  async function load(file) {
+    const found = archive.find(file);
+    if (!found) return { reason:"notInArchive" };
+    if (found.ambiguous) return { reason:"ambiguous" };
+    if (!found.entry.key.endsWith(".sldprt")) return { reason:"notInArchive" };
+    try {
+      const read = streams(await archive.read(found.entry));
+      const geometry = await partGraphics(read);
+      // A sketch or reference part has no surfaces to show, in the assembly or in its own file.
+      if (!geometry) return { reason:"noSurfaces" };
+      return { geometry, configuration:await savedConfiguration(read) };
+    } catch { return { reason:"unreadable" }; }
+  }
+  let resolved = 0;
+  for (const part of parts) {
+    if (part.geometry) continue;
+    if (!part.file) { part.reason = "notInArchive"; continue; }
+    if (!loaded.has(part.file)) loaded.set(part.file, load(part.file));
+    const found = await loaded.get(part.file);
+    if (found.reason) part.reason = found.reason;
+    else if (!found.configuration || found.configuration !== part.configuration) part.reason = "configuration";
+    else { part.geometry = found.geometry; part.archive = true; resolved++; }
+  }
+  return resolved;
+}
+
+/**
+ * Read an assembly's or part's saved graphics. options.archive is a Pack and Go archive
+ * (Uint8Array of a .zip, or readArchive's result) to resolve uncached parts of an assembly from.
+ * Returns { parts, missing, unresolved, resolved, configuration, archive } or { picture }.
+ */
+export async function readSolidWorks(bytes,ext,options = {}) {
   const read = streams(bytes);
-  let failure;
+  let failure, archive;
   try {
     if (ext==="sldprt") {
-      for (const name of ["Contents/DisplayLists","FaceTessellations"]) {
-        const b = await read(name);
-        const geometry = b && mesh(b,0,b.length);
-        if (geometry) return { parts:[{geometry,number:1,matrix:identity}], missing:0 };
-      }
+      const geometry = await partGraphics(read);
+      if (geometry) return { parts:[{geometry,number:1,matrix:identity}], missing:0, unresolved:[], resolved:0 };
     } else {
       const tree = instances(await read("swXmlContents/COMPINSTANCETREE",16<<20));
       const dir = await read("FaceTessellations/Directory",16<<20);
@@ -269,8 +336,20 @@ export async function readSolidWorks(bytes,ext) {
         const list = await read("Contents/DisplayLists");
         if (list) displayLists(list,tree.parts);
       }
+      let resolved = 0;
+      if (options.archive && tree.parts.some(p => !p.geometry)) {
+        try {
+          const source = options.archive instanceof Uint8Array ? readArchive(options.archive) : options.archive;
+          archive = { ok:true, entries:source.entries };
+          resolved = await resolveFromArchive(source,tree.parts);
+        } catch { archive = { ok:false }; }
+      } else if (options.archive) archive = { ok:true, entries:null };
       const parts = tree.parts.filter(p => p.geometry);
-      if (parts.length) return { parts, missing:tree.missing+tree.parts.length-parts.length, configuration:tree.configuration };
+      const unresolved = [...tree.unresolved];
+      for (const p of tree.parts) if (!p.geometry && unresolved.length < listed)
+        unresolved.push({ name:p.path.slice(0,300), file:p.file, configuration:p.configuration, reason:p.reason ?? "noGraphics" });
+      if (parts.length) return { parts, missing:tree.missing+tree.parts.length-parts.length, unresolved, resolved,
+        configuration:tree.configuration, archive };
     }
   } catch (error) {
     // A bad or unsupported geometry record need not invalidate the separate saved picture.
@@ -282,5 +361,5 @@ export async function readSolidWorks(bytes,ext) {
   const png = view(picture);
   check(png.getUint32(0)===0x89504e47 && png.getUint32(4)===0x0d0a1a0a &&
     png.getUint32(12)===0x49484452 && png.getUint32(16)*png.getUint32(20)<=16000000);
-  return { picture };
+  return archive ? { picture, archive } : { picture };
 }

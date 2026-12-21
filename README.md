@@ -112,8 +112,15 @@ follows every kind of link a PDF can hold.
 - **SolidWorks assemblies and parts.** The preview reads the graphics embedded in the file.
   It uses the saved assembly configuration and skips hidden and suppressed components. No external
   references are opened. If a visible component cannot be placed, the viewer reports a partial
-  model. When no 3D view can be read it tries the saved PNG, labelled as an image. For a complete
-  review, resolve all components in SolidWorks and export the desired configuration as STEP.
+  model and names the components in the status tooltip. When no 3D view can be read it tries the
+  saved PNG, labelled as an image. **Pack and Go…** then opens the assembly's Pack and Go archive
+  (.zip): a component the assembly has not saved is taken from the one part file in the archive
+  with the same file name, only when that part was saved in the configuration the assembly uses.
+  The paths saved in the model are never opened; only their file names are compared. The archive
+  is read in memory (at most 1 GiB, 20,000 entries, 256 MiB per part, 1 GiB expanded, a
+  compression ratio of 200), entries with unsafe names, encryption or nested archives are ignored
+  and a part name found twice is not guessed. Components still missing stay reported. For a
+  complete review, resolve all components in SolidWorks and export the desired configuration as STEP.
 - **AutoCAD drawings.** DWG files (from AutoCAD R14 on; the 2018 format is still the current one) and DXF files open like PDFs: model
   space is the first page, two metres along its long side, and each layout that draws something
   follows on its own paper, model space shown through its viewports - the bookmarks and page
@@ -197,7 +204,8 @@ are in the More menu. Downloads go to `%LOCALAPPDATA%\EasyPDF\updates` and nowhe
 - Building requires the .NET 10 SDK, Node.js 22+ with npm, and WiX 5 for the installer.
   The build restores the locked dependencies of `src/ModelPreview` when its sources change.
   Run `dotnet run --project tests/EasyPDF.Tests -- --preview path/to/model.step` to
-  check an import in a hidden window.
+  check an import in a hidden window; add a Pack and Go archive after an assembly to check it too.
+  `npm test` in `src/ModelPreview` runs the SolidWorks and archive reader tests.
 
 ## Building
 

@@ -2,7 +2,8 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 
 // No animation loop. Draw only after a camera change or resize.
-export function preview(canvas, bytes, ext, onReady, onError) {
+// archive (optional): a Pack and Go .zip for an assembly's uncached parts (PROJ-570).
+export function preview(canvas, bytes, ext, onReady, onError, archive) {
   const worker = new Worker(new URL("./worker.js", import.meta.url));
   const scene = new THREE.Scene();
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, flatShading: true });
@@ -47,7 +48,7 @@ export function preview(canvas, bytes, ext, onReady, onError) {
     camera.position.sub(controls.target).multiplyScalar(factor).add(controls.target);
     controls.update();
   }
-  async function picture(bytes) {
+  async function picture(bytes, archive) {
     clearTimeout(timeout);
     worker.terminate();
     const bitmap = await createImageBitmap(new Blob([bytes], {type:"image/png"}));
@@ -68,7 +69,7 @@ export function preview(canvas, bytes, ext, onReady, onError) {
       paint();
     };
     paint();
-    onReady({ picture:true, fit:() => { zoom=1; paint(); } });
+    onReady({ picture:true, archive, fit:() => { zoom=1; paint(); } });
   }
   function ready(saved) {
     clearTimeout(timeout);
@@ -105,7 +106,7 @@ export function preview(canvas, bytes, ext, onReady, onError) {
   worker.onmessage = ({ data }) => {
     if (disposed) return;
     try {
-      if (data.picture) return picture(data.picture).catch(fail);
+      if (data.picture) return picture(data.picture, data.archive).catch(fail);
       if ("done" in data) return data.done ? ready(data.saved) : fail();
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute("position", new THREE.BufferAttribute(data.xyz, 3));
@@ -113,6 +114,6 @@ export function preview(canvas, bytes, ext, onReady, onError) {
       model.add(new THREE.Mesh(geometry, material));
     } catch { fail(); }
   };
-  worker.postMessage({ bytes, ext }, [bytes.buffer]);
+  worker.postMessage({ bytes, ext, archive }, archive ? [bytes.buffer, archive.buffer] : [bytes.buffer]);
   return dispose;
 }

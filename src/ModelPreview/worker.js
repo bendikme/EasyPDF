@@ -63,16 +63,18 @@ async function readCad(bytes, ext) {
     append(mesh.attributes.position.array, mesh.index.array, 3, null, mesh.color);
 }
 
-self.onmessage = async ({ data: { bytes, ext } }) => {
+self.onmessage = async ({ data: { bytes, ext, archive } }) => {
   try {
     let saved;
     if (ext === "sldasm" || ext === "sldprt") {
       importScripts("solidworks.js");
-      const result = await SolidWorksPreview.readSolidWorks(bytes, ext);
-      if (result.picture) return postMessage({ picture:result.picture }, [result.picture.buffer]);
+      // archive: a Pack and Go .zip the user chose for this assembly (PROJ-570).
+      const result = await SolidWorksPreview.readSolidWorks(bytes, ext, { archive });
+      if (result.picture) return postMessage({ picture:result.picture, archive:result.archive }, [result.picture.buffer]);
       for (const { geometry, matrix } of result.parts)
         append(geometry.points, geometry.indices, 3, matrix);
-      saved = { missing:result.missing, configuration:result.configuration };
+      saved = { missing:result.missing, configuration:result.configuration, resolved:result.resolved,
+        unresolved:result.unresolved, archive:result.archive };
     } else if (ext === "ifc") await readIfc(bytes);
     else await readCad(bytes, ext);
     flush();

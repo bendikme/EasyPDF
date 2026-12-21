@@ -3,6 +3,10 @@
 What changed in each release of EasyPDF. The release workflow puts a version's section in the
 notes of its GitHub release, so every version tagged needs one here.
 
+## Unreleased
+
+- SolidWorks assemblies: Pack and Go… opens the assembly's Pack and Go archive (.zip) to show components the assembly did not save. A component is taken only from the part file of the same name saved in the configuration the assembly uses. Paths saved in the model are never opened, and components still missing are listed in the status tooltip. The model preview package is 1.2.0.
+
 ## 1.6.0 - 2026-12-15
 
 - Press Ctrl+E and choose Edit text to change existing PDF text or click empty space to type. Enter applies the change, Shift+Enter adds a line and Esc cancels. Text stays searchable. Editing works on individual page text objects and leaves surrounding paragraphs in place.

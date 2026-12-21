@@ -451,6 +451,18 @@ The details are in {1}.</value>
   <data name="Model_Hint" xml:space="preserve">
     <value>Drag to turn, right-drag to move, wheel to zoom</value>
   </data>
+  <data name="Model_PackAndGo" xml:space="preserve">
+    <value>Pack and Go…</value>
+  </data>
+  <data name="Model_PackAndGoHint" xml:space="preserve">
+    <value>Open the Pack and Go archive (.zip) of this assembly to show components it has not saved</value>
+  </data>
+  <data name="Model_Resolved" xml:space="preserve">
+    <value>{0} from Pack and Go</value>
+  </data>
+  <data name="Model_ArchiveFailed" xml:space="preserve">
+    <value>The Pack and Go archive could not be read.</value>
+  </data>
   <data name="View_Action_NextPage" xml:space="preserve">
     <value>Next page</value>
   </data>
