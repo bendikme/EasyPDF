@@ -49,6 +49,9 @@ export function createView(canvas, onReady, onError) {
   let camera = perspective, renderer, controls, resize, frame, still, disposed = false;
   let representation = "surface", shadows = false, edgesMade = false;
   let occlusion, darkening, keepsUp = true, lastFrame = 0, slowFrames = 0;
+  let edgeLength = 0;
+  const middle = new THREE.Vector3();
+  let reach = 1;
 
   function dispose() {
     if (disposed) return;
@@ -121,6 +124,7 @@ export function createView(canvas, onReady, onError) {
   const isShaded = () => representation === "surface" || representation === "both";
   function paint(settled) {
     clip();
+    if (outline.visible) thinInk();
     lamp.position.copy(camera.position).sub(controls.target);
     renderer.render(scene, camera);
     if (shadows && isShaded() && (settled || keepsUp)) occlude();
@@ -142,12 +146,38 @@ export function createView(canvas, onReady, onError) {
 
   // ---------------------------------------------------------------- the camera
 
+  // What the start view shows, of a model one unit round the origin: all of it, unless a few things
+  // lie far from the rest - a block left at the drawing's origin makes a plant a speck.
+  function findMiddle() {
+    const samples = [[], [], []];
+    const total = faces.children.reduce((sum, part) => sum + part.geometry.attributes.position.count, 0);
+    const step = Math.max(1, Math.floor(total / 60000));
+    const at = new THREE.Vector3();
+    for (const part of faces.children) {
+      const { position } = part.geometry.attributes;
+      for (let i = 0; i < position.count; i += step) {
+        at.fromBufferAttribute(position, i).multiplyScalar(model.scale.x).add(model.position);
+        samples[0].push(at.x); samples[1].push(at.y); samples[2].push(at.z);
+      }
+    }
+    const box = new THREE.Box3();
+    for (const [i, axis] of ["x", "y", "z"].entries()) {
+      const values = Float32Array.from(samples[i]).sort();
+      const few = Math.floor(values.length * 0.002);
+      box.min[axis] = values[few];
+      box.max[axis] = values[values.length - 1 - few];
+    }
+    const size = box.getSize(at).length() / 2 * 1.04;
+    if (!(size > 0) || size > 0.75) return;
+    box.getCenter(middle);
+    reach = size;
+  }
   function fit() {
     const angle = THREE.MathUtils.degToRad(perspective.fov / 2);
-    const distance = 1.06 / Math.sin(Math.min(angle, Math.atan(Math.tan(angle)*perspective.aspect)));
-    controls.target.set(0, 0, 0);
-    camera.position.set(1, 0.8, 1.3).setLength(distance);
-    orthographic.zoom = Math.min(1, perspective.aspect) / 1.06;
+    const distance = 1.06 * reach / Math.sin(Math.min(angle, Math.atan(Math.tan(angle)*perspective.aspect)));
+    controls.target.copy(middle);
+    camera.position.set(1, 0.8, 1.3).setLength(distance).add(middle);
+    orthographic.zoom = Math.min(1, perspective.aspect) / 1.06 / reach;
     controls.update();
     draw();
   }
@@ -180,7 +210,24 @@ export function createView(canvas, onReady, onError) {
     ink.color.set(dark && representation !== "both" ? 0xc3cedb : 0x1d2733);
     // A white part's triangles have to show on a light ground.
     mesh.color.set(dark ? 0xffffff : 0x8c8c8c);
-    ink.opacity = rim.uniforms.opacity.value = representation === "both" ? 0.5 : 0.75;
+  }
+  // Seen from far away the lines of a plant are closer than its pixels, and would paint it black.
+  function thinInk() {
+    const pixels = edgeLength * canvas.clientHeight / viewHeight();
+    const thin = Math.min(1, Math.sqrt(pixels) / 0.7);
+    ink.opacity = rim.uniforms.opacity.value = representation === "both" ? 0.5 * Math.max(0.2, thin) : 0.75 * Math.max(0.35, thin);
+  }
+  // The middle one of the lines' lengths, where the model is one unit round the origin.
+  function measureEdges() {
+    const lengths = [], a = new THREE.Vector3(), b = new THREE.Vector3();
+    for (const part of outline.children) {
+      const { position } = part.geometry.attributes;
+      const step = 2 * Math.max(1, Math.floor(position.count / 2 / 400));
+      for (let i = 0; i + 1 < position.count; i += step)
+        lengths.push(a.fromBufferAttribute(position, i).distanceTo(b.fromBufferAttribute(position, i + 1)));
+    }
+    lengths.sort((x, y) => x - y);
+    edgeLength = (lengths[lengths.length >> 1] ?? 0) * model.scale.x;
   }
   // A format that gives no edges: where two triangles meet at more than 25 degrees. One batch at a
   // time, with the window free in between.
@@ -191,6 +238,7 @@ export function createView(canvas, onReady, onError) {
       await new Promise(resolve => setTimeout(resolve));
       if (disposed) return;
       outline.add(new THREE.LineSegments(new THREE.EdgesGeometry(part.geometry, 25), ink));
+      measureEdges();
       draw();
     }
   }
@@ -289,6 +337,8 @@ export function createView(canvas, onReady, onError) {
     if (!(sphere.radius > 0 && Number.isFinite(sphere.radius))) return fail();
     model.scale.setScalar(1 / sphere.radius);
     model.position.copy(sphere.center).multiplyScalar(-1 / sphere.radius);
+    findMiddle();
+    measureEdges();
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     // The light stands still and so does the model: the shadows are drawn once.
@@ -335,10 +385,11 @@ export function createView(canvas, onReady, onError) {
 
 // Reads a file's bytes in a worker and shows it.
 // archive (optional): a Pack and Go .zip for an assembly's uncached parts (PROJ-570).
-export function preview(canvas, bytes, ext, onReady, onError, archive) {
+// limit (optional): milliseconds after which it gives up; 0 for never.
+export function preview(canvas, bytes, ext, onReady, onError, archive, limit = 120000) {
   const worker = new Worker(new URL("./worker.js", import.meta.url));
   const view = createView(canvas, onReady, onError);
-  const timeout = setTimeout(fail, 120000);
+  const timeout = limit && setTimeout(fail, limit);
   function stop() {
     clearTimeout(timeout);
     worker.terminate();

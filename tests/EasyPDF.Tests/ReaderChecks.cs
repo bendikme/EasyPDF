@@ -6,7 +6,7 @@ using EasyPDF.Services;
 using static Program;
 
 /// <summary>
-/// STEP, IGES and BREP files, read by EasyPDF.ModelReader.exe. The fixtures are one model: a red box
+/// STEP, IGES, BREP and IFC files, read by EasyPDF.ModelReader.exe. The fixtures are one model: a red box
 /// placed twice and a green cylinder, 300 x 100 x 100 mm. "split" keeps its parts in files of their own.
 /// </summary>
 internal static class ReaderChecks
@@ -15,6 +15,7 @@ internal static class ReaderChecks
     [
         ("A STEP file is read with its parts placed and in their colours, and says how far it has come", StepRead),
         ("IGES and BREP files are read too, and any name a file can have", OtherFormats),
+        ("An IFC file is read with its shapes placed, their normals outwards and their edges", IfcRead),
         ("An assembly's parts are found in the files beside it, never where a path in it points", PartsBeside),
         ("A model file that is damaged, empty or gone says so", Damaged),
         ("Closing stops the reader at once", Stops),
@@ -120,6 +121,17 @@ internal static class ReaderChecks
         }
     }
 
+    private static void IfcRead()
+    {
+        var read = Model(Fixture("plant.ifc"));
+        Equal(read.End, ModelReader.Kind.Done, "an IFC file");
+        Equal((read.Unread, read.LeftOut), (0, 0), "nothing missing");
+        Equal(read.Triangles, 68, "its triangles");
+        Equal(read.Edges, 66, "its edges");
+        Check(read.Size.All(s => s > 0.5), $"its size: {string.Join(" x ", read.Size)}");
+        Check(read.Progress.SequenceEqual(read.Progress.Distinct().Order()), "progress only goes up");
+    }
+
     private static void PartsBeside()
     {
         var whole = Model(Fixture("model.step"));
@@ -161,7 +173,7 @@ internal static class ReaderChecks
             Equal(read.Reason, ModelReader.Failure.NotReadable, $"{name}: why");
         }
 
-        foreach (var extension in new[] { "step", "igs", "brep" })
+        foreach (var extension in new[] { "step", "igs", "brep", "ifc" })
         {
             Fails($"empty.{extension}", []);
             Fails($"garbage.{extension}", File.ReadAllBytes(Fixture("garbage.pdf")));

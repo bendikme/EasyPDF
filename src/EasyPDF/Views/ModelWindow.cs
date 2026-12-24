@@ -12,11 +12,14 @@ namespace EasyPDF.Views;
 
 /// <summary>
 /// A model has its own window. WebView2 only sees the bundled viewer and the selected bytes - or, for
-/// STEP, IGES and BREP, the triangles <see cref="ModelReader"/> made of them.
+/// STEP, IGES, BREP and IFC, the triangles <see cref="ModelReader"/> made of them.
 /// </summary>
 internal sealed class ModelWindow : Window
 {
     private const string Page = "https://preview.easypdf.invalid/index.html";
+
+    /// <summary>What the page can hold of a SolidWorks file: a browser's arrays end at two gigabytes.</summary>
+    private const long MostBytes = 2000L << 20;
     private readonly CancellationTokenSource _closing = new();
     private readonly WebView2 _view = new() { AllowExternalDrop = false };
     internal string FilePath { get; }
@@ -102,7 +105,7 @@ internal sealed class ModelWindow : Window
                 Tell(start);
                 await ReadModel();
             }
-            else await Post(FilePath, 512L << 20, start);
+            else await Post(FilePath, MostBytes, start);
         }
         catch (Exception ex) { Failed(ex); }
         finally { TaskbarItemInfo.ProgressState = TaskbarItemProgressState.None; }

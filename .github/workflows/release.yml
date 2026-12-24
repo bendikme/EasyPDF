@@ -95,13 +95,13 @@ jobs:
           $notes | Out-File -FilePath (Join-Path $env:RUNNER_TEMP 'release-notes.md') -Encoding utf8
           Get-Content (Join-Path $env:RUNNER_TEMP 'release-notes.md')
 
-      # Building Open CASCADE for the model reader takes about half an hour. GitHub keeps this for a
+      # Building Open CASCADE and web-ifc for the model reader takes about half an hour. GitHub keeps this for a
       # week, so it mostly saves the time when a release is run once more.
-      - name: Keep Open CASCADE
+      - name: Keep Open CASCADE and web-ifc
         uses: actions/cache@v4
         with:
           path: ~/AppData/Local/EasyPDF.Build
-          key: occt-${{ hashFiles('build/model-reader.ps1', 'build/occt-*.patch') }}
+          key: occt-${{ hashFiles('build/model-reader.ps1', 'build/*.patch') }}
 
       - name: Build the release artifacts
         shell: pwsh

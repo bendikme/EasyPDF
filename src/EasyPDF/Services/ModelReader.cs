@@ -7,7 +7,7 @@ using System.Text;
 namespace EasyPDF.Services;
 
 /// <summary>
-/// Reads a STEP, IGES or BREP file in EasyPDF.ModelReader.exe (src/ModelReader), which says how far
+/// Reads a STEP, IGES, BREP or IFC file in EasyPDF.ModelReader.exe (src/ModelReader), which says how far
 /// it has come and then hands over the model's triangles. Disposing it stops the reading.
 /// </summary>
 internal sealed class ModelReader : IDisposable
@@ -76,7 +76,7 @@ internal sealed class ModelReader : IDisposable
     }
 
     internal static bool Reads(string path) =>
-        Path.GetExtension(path).ToLowerInvariant() is ".step" or ".stp" or ".iges" or ".igs" or ".brep";
+        Path.GetExtension(path).ToLowerInvariant() is ".step" or ".stp" or ".iges" or ".igs" or ".brep" or ".ifc";
 
     /// <summary>Starts reading. Not on the UI thread: a virus scanner may want to see the program first.</summary>
     internal static ModelReader Start(string path)

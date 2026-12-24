@@ -110,8 +110,8 @@ follows every kind of link a PDF can hold.
   the choice is kept for the next model. This is a tessellated preview for visual review.
   Properties, annotations and transparency from the CAD authoring program are not reproduced.
   Showing a model requires WebGL 2.
-- **Large STEP files.** STEP, IGES and BREP files are read by `EasyPDF.ModelReader.exe`, a 64-bit
-  program of its own built on Open CASCADE, with a bar that shows how far it has come. It has
+- **Large STEP and IFC files.** STEP, IGES, BREP and IFC files are read by `EasyPDF.ModelReader.exe`,
+  a 64-bit program of its own built on Open CASCADE and web-ifc, with a bar that shows how far it has come. It has
   no limit on the file's size or the time it takes: a robot cell of 342 MB, with 1056 parts placed
   and 4.6 million triangles, takes about 40 seconds and 2 GB of memory. Only what makes the shapes
   is read. Bodies that share no edge are healed and meshed side by side, on every core. Of a model
@@ -119,8 +119,11 @@ follows every kind of link a PDF can hold.
   smallest parts are left out and counted. An assembly whose parts are in files of their own finds
   them beside it, by file name only: a path in it is never followed, so no server is touched.
   Closing the window stops the reader, and a file that brings it down leaves EasyPDF running.
-- **Other models.** IFC and SolidWorks files are read in the window itself, up to 512 MiB, eight
-  million triangles and two minutes.
+  An IFC plant of 770 MB with 16 million triangles takes about ten seconds. IFC files hold ready-made
+  triangles, often more than anyone sees: above eight million, each shape is made of fewer, by the
+  smallest step that is enough - under a millimetre for that plant of 180 metres. IFC files can be
+  up to 4 GB.
+- **SolidWorks files** are read in the window itself, up to 2 GB and eight million triangles.
 - **SolidWorks assemblies and parts.** The preview reads the graphics embedded in the file.
   It uses the saved assembly configuration and skips hidden and suppressed components. No external
   references are opened. If a visible component cannot be placed, the viewer reports a partial

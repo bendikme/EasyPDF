@@ -94,11 +94,11 @@ function show(bytes, archive) {
       ]);
       status.title = (info?.unresolved ?? []).slice(0,20).map(u => u.name + (u.file ? " (" + u.file + ")" : "")).join("\n");
       packAndGo.hidden = !(model.ext === "sldasm" && (controls.picture || info?.missing));
-    }, () => fail(), archive);
+    }, () => fail(), archive, 0);
   } catch { fail(); }
 }
 
-// STEP, IGES and BREP are read by EasyPDF.ModelReader.exe. Its triangles and edges come in shared
+// STEP, IGES, BREP and IFC are read by EasyPDF.ModelReader.exe. Its triangles and edges come in shared
 // buffers and the rest as messages; nothing says those keep their order, so the end tells how many
 // there are.
 function receive() {

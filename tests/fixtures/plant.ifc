@@ -1,0 +1,131 @@
+ISO-10303-21;
+HEADER;
+FILE_DESCRIPTION (('ViewDefinition [CoordinationView]', ''), '2;1');
+FILE_NAME ('fixture-plant.ifc', '2026-11-09T01:00:00', ('DYNATEC test', ''), (''), 'Hand-written fixture', 'DynatecUI Portal.Tests', '');
+FILE_SCHEMA (('IFC4', ''));
+ENDSEC;
+DATA;
+/* The DYNATEC Portal's IFC import fixture (apps/portal/server/Portal.Tests/IfcImportChecks.cs), written by hand.
+   FILE_SCHEMA carries an empty second entry exactly as Revizto writes it - IfcConvert refuses it as written.
+   Fixture plant: a site with its own slab (geometry ABOVE the parts: only the "rest" run finds it), a building, and
+   two parts - Conveyor A (Frame = a direct mesh, Roller = a mapped cube scaled 0.1 with a type) and Conveyor B
+   (Frame = the SAME mapped cube scaled non-uniformly 2 x 0.5 x 0.3, Arrow = an L prism). Conveyor B stands at IFC +Y = 3:
+   an import that keeps chirality puts it at glTF z = -3 (IFC +Z up becomes glTF +Y up, IFC +Y becomes glTF -Z). */
+#1 = IFCPERSON($, 'Fixture', 'Test', $, $, $, $, $);
+#2 = IFCORGANIZATION($, 'DYNATEC', '', $, $);
+#3 = IFCPERSONANDORGANIZATION(#1, #2, $);
+#4 = IFCAPPLICATION(#2, '1.0', 'DynatecUI fixture', 'fixture');
+#5 = IFCOWNERHISTORY(#3, #4, $, .ADDED., $, $, $, 1793737188);
+#6 = IFCDIMENSIONALEXPONENTS(0, 0, 0, 0, 0, 0, 0);
+#7 = IFCMEASUREWITHUNIT(IFCPLANEANGLEMEASURE(1.745E-2), #8);
+#8 = IFCSIUNIT(0, .PLANEANGLEUNIT., $, .RADIAN.);
+#9 = IFCCONVERSIONBASEDUNIT(#6, .PLANEANGLEUNIT., 'DEGREE', #7);
+#10 = IFCAXIS2PLACEMENT3D(#11, $, $);
+#11 = IFCCARTESIANPOINT((0., 0., 0.));
+#12 = IFCGEOMETRICREPRESENTATIONCONTEXT($, 'Model', 3, 1.E-5, #10, #13);
+#13 = IFCDIRECTION((0., 1., 0.));
+#14 = IFCUNITASSIGNMENT((#15, #9));
+#15 = IFCSIUNIT(0, .LENGTHUNIT., $, .METRE.);
+#16 = IFCGEOMETRICREPRESENTATIONSUBCONTEXT('Body', 'Model', *, *, *, *, #12, $, .MODEL_VIEW., $);
+
+/* spatial structure */
+#20 = IFCPROJECT('0OxQaq7JL_NYYJ_yAlO$Ra', #5, 'Fixture project', 'The IFC import fixture', $, $, $, (#12), #14);
+#21 = IFCSITE('0nZhWPBAx7tG9iW3fxnDQ1', #5, 'Fixture site', $, $, #22, #300, $, .ELEMENT., $, $, $, $, $);
+#22 = IFCLOCALPLACEMENT($, #10);
+#23 = IFCBUILDING('19JlpBb7HqbAgjJfO9f4jk', #5, 'Fixture plant', $, $, #24, $, 'Fixture plant (long name)', .ELEMENT., $, $, $);
+#24 = IFCLOCALPLACEMENT(#22, #10);
+#25 = IFCRELAGGREGATES('2n26Jxwu1CQuLwctmF0Z6E', #5, $, $, #20, (#21));
+#26 = IFCRELAGGREGATES('3J9n$4tuUuuwyYrTq1HO7V', #5, $, $, #21, (#23));
+#27 = IFCRELAGGREGATES('3ixHS30nLCRHKHSz4nv$J9', #5, $, $, #23, (#40, #60));
+
+/* shared geometry: a unit cube (a representation map) and a colour */
+#30 = IFCCARTESIANPOINTLIST3D(((0., 0., 0.), (1., 0., 0.), (1., 1., 0.), (0., 1., 0.), (0., 0., 1.), (1., 0., 1.), (1., 1., 1.), (0., 1., 1.)));
+#31 = IFCTRIANGULATEDFACESET(#30, $, .T., ((1, 3, 2), (1, 4, 3), (5, 6, 7), (5, 7, 8), (1, 2, 6), (1, 6, 5), (2, 3, 7), (2, 7, 6), (3, 4, 8), (3, 8, 7), (4, 1, 5), (4, 5, 8)), $);
+#32 = IFCSHAPEREPRESENTATION(#16, 'Body', 'Tessellation', (#31));
+#33 = IFCREPRESENTATIONMAP(#10, #32);
+#34 = IFCSTYLEDITEM(#31, (#35), $);
+#35 = IFCPRESENTATIONSTYLEASSIGNMENT((#36));
+#36 = IFCSURFACESTYLE('Fixture red', .BOTH., (#37));
+#37 = IFCSURFACESTYLERENDERING(#38, 0., #38, $, $, $, $, $, .NOTDEFINED.);
+#38 = IFCCOLOURRGB($, 0.8, 0.1, 0.1);
+
+/* Conveyor A (a part: no geometry of its own) */
+#40 = IFCBUILDINGELEMENTPART('0wRM$AcCTMPPJUYPKObl$c', #5, 'Conveyor A:1', 'The first part', 'Conveyor', #41, $, 'CA-1', $);
+#41 = IFCLOCALPLACEMENT(#24, #42);
+#42 = IFCAXIS2PLACEMENT3D(#43, $, $);
+#43 = IFCCARTESIANPOINT((1., 0., 0.));
+#44 = IFCRELAGGREGATES('28ClajgagHkEpVnfyA1_8D', #5, $, $, #40, (#45, #52));
+/*   its Frame: a direct mesh 2 x 0.5 x 0.3 */
+#45 = IFCBUILDINGELEMENTPART('00X2FdQt8VxMcVEtJ4Hr0A', #5, 'Frame', $, $, #46, #49, $, $);
+#46 = IFCLOCALPLACEMENT(#41, #47);
+#47 = IFCAXIS2PLACEMENT3D(#48, $, $);
+#48 = IFCCARTESIANPOINT((0., 0., 0.5));
+#49 = IFCPRODUCTDEFINITIONSHAPE($, $, (#50));
+#50 = IFCSHAPEREPRESENTATION(#16, 'Body', 'Tessellation', (#51));
+#51 = IFCTRIANGULATEDFACESET(#53, $, .T., ((1, 3, 2), (1, 4, 3), (5, 6, 7), (5, 7, 8), (1, 2, 6), (1, 6, 5), (2, 3, 7), (2, 7, 6), (3, 4, 8), (3, 8, 7), (4, 1, 5), (4, 5, 8)), $);
+#53 = IFCCARTESIANPOINTLIST3D(((0., 0., 0.), (2., 0., 0.), (2., 0.5, 0.), (0., 0.5, 0.), (0., 0., 0.3), (2., 0., 0.3), (2., 0.5, 0.3), (0., 0.5, 0.3)));
+/*   its Roller: the shared cube, scaled 0.1, with a type */
+#52 = IFCBUILDINGELEMENTPART('3yFVEaOvvzaZiDgm7fUyHz', #5, 'Roller', $, $, #54, #57, $, $);
+#54 = IFCLOCALPLACEMENT(#41, #55);
+#55 = IFCAXIS2PLACEMENT3D(#56, $, $);
+#56 = IFCCARTESIANPOINT((0.5, 0.1, 0.8));
+#57 = IFCPRODUCTDEFINITIONSHAPE($, $, (#58));
+#58 = IFCSHAPEREPRESENTATION(#16, 'Body', 'MappedRepresentation', (#59));
+#59 = IFCMAPPEDITEM(#33, #39);
+#39 = IFCCARTESIANTRANSFORMATIONOPERATOR3DNONUNIFORM($, $, #11, 0.1, $, 0.1, 0.1);
+
+/* Conveyor B (a part) at IFC +Y = 3 */
+#60 = IFCBUILDINGELEMENTPART('0CXluJqHW7586xgw3B0lW8', #5, 'Conveyor B:1', $, $, #61, $, 'CB-1', $);
+#61 = IFCLOCALPLACEMENT(#24, #62);
+#62 = IFCAXIS2PLACEMENT3D(#63, $, $);
+#63 = IFCCARTESIANPOINT((1., 3., 0.));
+#64 = IFCRELAGGREGATES('2dm5G6jssFjCYQOYQBExFN', #5, $, $, #60, (#65, #72));
+/*   its Frame: the SAME cube, scaled 2 x 0.5 x 0.3 */
+#65 = IFCBUILDINGELEMENTPART('1L2KukmAJHfXbHIw0dDOSv', #5, 'Frame', $, $, #66, #69, $, $);
+#66 = IFCLOCALPLACEMENT(#61, #67);
+#67 = IFCAXIS2PLACEMENT3D(#68, $, $);
+#68 = IFCCARTESIANPOINT((0., 0., 0.5));
+#69 = IFCPRODUCTDEFINITIONSHAPE($, $, (#70));
+#70 = IFCSHAPEREPRESENTATION(#16, 'Body', 'MappedRepresentation', (#71));
+#71 = IFCMAPPEDITEM(#33, #80);
+#80 = IFCCARTESIANTRANSFORMATIONOPERATOR3DNONUNIFORM($, $, #11, 2., $, 0.5, 0.3);
+/*   its Arrow: an L prism (foot along +X), 3 x 2 x 0.5 */
+#72 = IFCBUILDINGELEMENTPART('3ME4Utox2mQpSqdIVdEsHe', #5, 'Arrow', $, $, #73, #76, $, $);
+#73 = IFCLOCALPLACEMENT(#61, #74);
+#74 = IFCAXIS2PLACEMENT3D(#75, $, $);
+#75 = IFCCARTESIANPOINT((0., 0., 1.));
+#76 = IFCPRODUCTDEFINITIONSHAPE($, $, (#77));
+#77 = IFCSHAPEREPRESENTATION(#16, 'Body', 'Tessellation', (#78));
+#78 = IFCTRIANGULATEDFACESET(#79, $, .T., ((1, 3, 2), (1, 4, 3), (1, 5, 4), (1, 6, 5), (7, 8, 9), (7, 9, 10), (7, 10, 11), (7, 11, 12), (1, 2, 8), (1, 8, 7), (2, 3, 9), (2, 9, 8), (3, 4, 10), (3, 10, 9), (4, 5, 11), (4, 11, 10), (5, 6, 12), (5, 12, 11), (6, 1, 7), (6, 7, 12)), $);
+#79 = IFCCARTESIANPOINTLIST3D(((0., 0., 0.), (3., 0., 0.), (3., 1., 0.), (1., 1., 0.), (1., 2., 0.), (0., 2., 0.), (0., 0., 0.5), (3., 0., 0.5), (3., 1., 0.5), (1., 1., 0.5), (1., 2., 0.5), (0., 2., 0.5)));
+
+/* the site's own slab, 10 x 10 x 0.05 below the plant (geometry above the parts) */
+#300 = IFCPRODUCTDEFINITIONSHAPE($, $, (#301));
+#301 = IFCSHAPEREPRESENTATION(#16, 'Body', 'Tessellation', (#302));
+#302 = IFCTRIANGULATEDFACESET(#303, $, .T., ((1, 3, 2), (1, 4, 3), (5, 6, 7), (5, 7, 8), (1, 2, 6), (1, 6, 5), (2, 3, 7), (2, 7, 6), (3, 4, 8), (3, 8, 7), (4, 1, 5), (4, 5, 8)), $);
+#303 = IFCCARTESIANPOINTLIST3D(((-5., -5., -0.05), (5., -5., -0.05), (5., 5., -0.05), (-5., 5., -0.05), (-5., -5., 0.), (5., -5., 0.), (5., 5., 0.), (-5., 5., 0.)));
+
+/* properties, a quantity, a type, a material, a layer */
+#100 = IFCPROPERTYSET('0oLwOpgnFf1QdWc6srOtu6', #5, 'Item', $, (#101, #102));
+#101 = IFCPROPERTYSINGLEVALUE('Name', $, IFCTEXT('Conveyor A:1'), $);
+#102 = IFCPROPERTYSINGLEVALUE('Part number', $, IFCLABEL('P-100'), $);
+#103 = IFCRELDEFINESBYPROPERTIES('2ox_CiqxhXH270f1S4GMZJ', #5, $, $, (#40), #100);
+#110 = IFCPROPERTYSET('1k7EJ3YvQC1xD6ZiR_QPr3', #5, 'Item', $, (#111));
+#111 = IFCPROPERTYSINGLEVALUE('Material', $, IFCLABEL('Steel'), $);
+#112 = IFCRELDEFINESBYPROPERTIES('39cxmbponyxpzn5lkoIt$m', #5, $, $, (#45), #110);
+#113 = IFCELEMENTQUANTITY('2dqA05iRLMdqV$ZzprnVQp', #5, 'Dimensions', $, $, (#114));
+#114 = IFCQUANTITYLENGTH('Length', $, $, 2., $);
+#115 = IFCRELDEFINESBYPROPERTIES('2DlrN1WiOx4zF3pSPoCIc1', #5, $, $, (#45), #113);
+#120 = IFCPROPERTYSET('2hOHENeyZF6TU4Qaca26pC', #5, 'Item', $, (#121, #122));
+#121 = IFCPROPERTYSINGLEVALUE('Part number', $, IFCLABEL('P-200'), $);
+#122 = IFCPROPERTYSINGLEVALUE('Description', $, IFCTEXT('Kjedetransport\X2\00F8\X0\r'), $);
+#123 = IFCRELDEFINESBYPROPERTIES('3pRKpMQDKILmdkWIDt5hBg', #5, $, $, (#60), #120);
+#130 = IFCBUILDINGELEMENTPARTTYPE('1gkRss$3bLrptoHwNRah3W', #5, 'Roller type', $, $, (#131), $, $, $, .USERDEFINED.);
+#131 = IFCPROPERTYSET('39gDZ3Iei1wezay1ujjbxf', #5, 'Type data', $, (#132));
+#132 = IFCPROPERTYSINGLEVALUE('Diameter', $, IFCLENGTHMEASURE(0.1), $);
+#133 = IFCRELDEFINESBYTYPE('1PIgPW23Qv9FKnpYfi3YX9', #5, $, $, (#52), #130);
+#140 = IFCMATERIAL('Steel', $, $);
+#141 = IFCRELASSOCIATESMATERIAL('1uyqgmwfzQQVtp778He$wk', #5, $, $, (#45), #140);
+#150 = IFCPRESENTATIONLAYERASSIGNMENT('Conveyors', $, (#50, #70), $);
+ENDSEC;
+END-ISO-10303-21;

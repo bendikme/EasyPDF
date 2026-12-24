@@ -1,0 +1,131 @@
+diff --git a/src/cpp/web-ifc/geometry/IfcGeometryProcessor.cpp b/src/cpp/web-ifc/geometry/IfcGeometryProcessor.cpp
+index 9e394a3..3cf305e 100644
+--- a/src/cpp/web-ifc/geometry/IfcGeometryProcessor.cpp
++++ b/src/cpp/web-ifc/geometry/IfcGeometryProcessor.cpp
+@@ -43,8 +43,8 @@ EM_JS(void, morph_reserve_stat, (int kind), {
+ 
+ namespace webifc::geometry
+ {
+-    extern double g_morphUnitToMetre;   // defined by hook.py's block, just below
+-    int g_morphFallbacks = 0;           // hook calls that failed (MorphBool returned -2/-3)
++    extern thread_local double g_morphUnitToMetre;   // defined by hook.py's block, just below
++    thread_local int g_morphFallbacks = 0;           // hook calls that failed (MorphBool returned -2/-3)
+ 
+     [[maybe_unused]] static size_t MorphNakedEdges(const IfcGeometry &g)
+     {
+@@ -127,7 +127,7 @@ EM_JS(void, morph_bool_take, (double *pos, uint32_t *idx), {
+ 
+ namespace webifc::geometry
+ {
+-    double g_morphUnitToMetre = 1.0;   // set by IfcGeometryProcessor::BoolProcess (the model's linear scaling factor)
++    thread_local double g_morphUnitToMetre = 1.0;   // set by IfcGeometryProcessor::BoolProcess (the model's linear scaling factor)
+ 
+     // true + out = the hook's result; false = no hook or it failed (caller falls back to fuzzybools)
+     static bool MorphBool(const IfcGeometry &A, const IfcGeometry &B, bool isUnion, IfcGeometry &out)
+diff --git a/src/cpp/web-ifc/geometry/operations/bim-geometry/epsilons.h b/src/cpp/web-ifc/geometry/operations/bim-geometry/epsilons.h
+index 66f4e39..2259baf 100644
+--- a/src/cpp/web-ifc/geometry/operations/bim-geometry/epsilons.h
++++ b/src/cpp/web-ifc/geometry/operations/bim-geometry/epsilons.h
+@@ -3,9 +3,9 @@
+ namespace bimGeometry
+ {
+ 
+-    inline double _TOLERANCE_SCALAR_EQUALITY = 1.0E-04;
+-    inline double _PLANE_REFIT_ITERATIONS = 1;
+-    inline double _BOOLEAN_UNION_THRESHOLD = 150;
++    inline thread_local double _TOLERANCE_SCALAR_EQUALITY = 1.0E-04;
++    inline thread_local double _PLANE_REFIT_ITERATIONS = 1;
++    inline thread_local double _BOOLEAN_UNION_THRESHOLD = 150;
+ 
+     constexpr double EPS_TINY_CURVE = 1.0E-09;
+     constexpr double EPS_NONZERO = 1.0E-20;
+diff --git a/src/cpp/web-ifc/geometry/operations/boolean-utils/bvh.h b/src/cpp/web-ifc/geometry/operations/boolean-utils/bvh.h
+index 18bfdd6..47dab9a 100644
+--- a/src/cpp/web-ifc/geometry/operations/boolean-utils/bvh.h
++++ b/src/cpp/web-ifc/geometry/operations/boolean-utils/bvh.h
+@@ -91,7 +91,7 @@ namespace fuzzybools
+         template <typename T>
+         bool IntersectRay(const glm::dvec3& origin, const glm::dvec3& dir, T callback)
+         {
+-            static std::vector<uint32_t> stack;
++            static thread_local std::vector<uint32_t> stack;
+             stack.clear();
+ 
+             if (nodes.empty())
+diff --git a/src/cpp/web-ifc/geometry/operations/boolean-utils/eps.h b/src/cpp/web-ifc/geometry/operations/boolean-utils/eps.h
+index 4c57ebc..95bdf30 100644
+--- a/src/cpp/web-ifc/geometry/operations/boolean-utils/eps.h
++++ b/src/cpp/web-ifc/geometry/operations/boolean-utils/eps.h
+@@ -1,13 +1,13 @@
+ #pragma once
+ 
+-inline double _TOLERANCE_PLANE_INTERSECTION = 1.0E-04;
+-inline double _TOLERANCE_PLANE_DEVIATION = 1.0E-04;
+-inline double _TOLERANCE_BACK_DEVIATION_DISTANCE = 1.0E-04;
+-inline double _TOLERANCE_INSIDE_OUTSIDE_PERIMETER = 1.0E-10;
+-inline double _TOLERANCE_BOUNDING_BOX = 1.0E-02;
++inline thread_local double _TOLERANCE_PLANE_INTERSECTION = 1.0E-04;
++inline thread_local double _TOLERANCE_PLANE_DEVIATION = 1.0E-04;
++inline thread_local double _TOLERANCE_BACK_DEVIATION_DISTANCE = 1.0E-04;
++inline thread_local double _TOLERANCE_INSIDE_OUTSIDE_PERIMETER = 1.0E-10;
++inline thread_local double _TOLERANCE_BOUNDING_BOX = 1.0E-02;
+ 
+ // Debug value
+-inline double _BOOLSTATUS = 1.0E-10;
++inline thread_local double _BOOLSTATUS = 1.0E-10;
+ 
+ constexpr bool messages = false;
+ 
+diff --git a/src/cpp/web-ifc/geometry/operations/boolean-utils/shared-position.h b/src/cpp/web-ifc/geometry/operations/boolean-utils/shared-position.h
+index c9311ca..b332c40 100644
+--- a/src/cpp/web-ifc/geometry/operations/boolean-utils/shared-position.h
++++ b/src/cpp/web-ifc/geometry/operations/boolean-utils/shared-position.h
+@@ -115,7 +115,7 @@ namespace fuzzybools
+ 
+         Line()
+         {
+-            static size_t idcounter = 0;
++            static thread_local size_t idcounter = 0;
+             idcounter++;
+             globalID = idcounter;
+         }
+@@ -254,7 +254,7 @@ namespace fuzzybools
+ 
+         Point()
+         {
+-            static size_t idcounter = 0;
++            static thread_local size_t idcounter = 0;
+             idcounter++;
+             globalID = idcounter;
+         }
+@@ -295,7 +295,7 @@ namespace fuzzybools
+ 
+         Plane()
+         {
+-            static size_t idcounter = 0;
++            static thread_local size_t idcounter = 0;
+             idcounter++;
+             globalID = idcounter;
+         }
+@@ -1304,7 +1304,7 @@ namespace fuzzybools
+ 
+             std::set<std::pair<size_t, size_t>> edges;
+             std::set<std::pair<size_t, size_t>> defaultEdges;
+-            static int i = 0;
++            static thread_local int i = 0;
+             i++;
+ 
+             for (auto &line : p.lines)
+diff --git a/src/cpp/web-ifc/geometry/operations/plane-clip.h b/src/cpp/web-ifc/geometry/operations/plane-clip.h
+index a0cfc1f..3561321 100644
+--- a/src/cpp/web-ifc/geometry/operations/plane-clip.h
++++ b/src/cpp/web-ifc/geometry/operations/plane-clip.h
+@@ -36,7 +36,7 @@ struct Stats {
+   long tries = 0, done = 0, notClosed = 0, inPlane = 0, chain = 0, nest = 0, earcut = 0, empty = 0;
+   ~Stats() { if (std::getenv("WEBIFC_PLANE_CLIP_STATS")) std::fprintf(stderr, "PLANECLIP tries=%ld done=%ld notClosed=%ld inPlane=%ld chain=%ld nest=%ld earcut=%ld empty=%ld\n", tries, done, notClosed, inPlane, chain, nest, earcut, empty); }
+ };
+-inline Stats& stats() { static Stats s; return s; }
++inline Stats& stats() { static thread_local Stats s; return s; }
+ 
+ struct Key {
+   int64_t x, y, z;
