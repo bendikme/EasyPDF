@@ -3,7 +3,7 @@
 What changed in each release of EasyPDF. The release workflow puts a version's section in the
 notes of its GitHub release, so every version tagged needs one here.
 
-## Unreleased
+## 1.7.0 - 2026-12-24
 
 - STEP, IGES and BREP files open whatever their size. They are read by a 64-bit program of its own instead of in the browser component, which ran out of memory at 2 GB and gave up after two minutes. A 342 MB robot cell opens in about 40 seconds. Assemblies with their parts in separate files beside them open too.
 - A bar shows how far the reading of a STEP, IGES or BREP file has come, also on the taskbar.
