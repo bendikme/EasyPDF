@@ -63,10 +63,11 @@ function Get-Source([string]$url, [string]$tag, [string]$commit, [string]$to) {
     if ($head -ne $commit) { throw "$tag of $url is $head, not the pinned $commit." }
 }
 
-# The folder a library was built into, built now when there is none for this recipe.
-function Get-Library([string]$name, [string]$recipe, [scriptblock]$build) {
+# The folder a library was built into, built now when there is none for this identity: all that decides
+# what comes out. ($build sees the names in here before the script's own, so none may be the same.)
+function Get-Library([string]$name, [string]$identity, [scriptblock]$build) {
     $sha = [Security.Cryptography.SHA256]::Create()
-    $key = [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($recipe))).Replace('-', '').Substring(0, 12).ToLowerInvariant()
+    $key = [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($identity))).Replace('-', '').Substring(0, 12).ToLowerInvariant()
     $cache = if ($env:EASYPDF_OCCT) { $env:EASYPDF_OCCT } else { Join-Path $env:LOCALAPPDATA 'EasyPDF.Build' }
     $folder = Join-Path $cache "$name-$key"
     if (Test-Path -LiteralPath "$folder\complete.txt") { return $folder }
@@ -80,7 +81,7 @@ function Get-Library([string]$name, [string]$recipe, [scriptblock]$build) {
             foreach ($old in $work, $folder) { if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Recurse -Force } }
             New-Item -ItemType Directory -Path $work, $folder -Force | Out-Null
             & $build $work $folder | Out-Host
-            [IO.File]::WriteAllText("$folder\complete.txt", "$name`r`n$recipe`r`n")
+            [IO.File]::WriteAllText("$folder\complete.txt", "$name`r`n$identity`r`n")
             Remove-Item -LiteralPath $work -Recurse -Force
         }
     } finally {
