@@ -116,7 +116,7 @@ if ($LASTEXITCODE -ne 0) {
     Fail "dotnet publish failed with exit code $LASTEXITCODE. See the build output above."
 }
 
-foreach ($required in 'EasyPDF.exe', 'EasyPDF.dll', 'pdfium.dll') {
+foreach ($required in 'EasyPDF.exe', 'EasyPDF.dll', 'pdfium.dll', 'ModelReader\EasyPDF.ModelReader.exe', 'ModelReader\TKDESTEP.dll') {
     if (-not (Test-Path -LiteralPath (Join-Path $OutDir $required))) {
         Fail "dotnet publish reported success but $required is missing from $OutDir."
     }

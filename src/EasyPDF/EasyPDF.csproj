@@ -127,8 +127,24 @@
   </Target>
   <Target Name="IncludePreview" BeforeTargets="PrepareForBuild">
     <ItemGroup>
-      <PreviewFile Include="../ModelPreview/dist/*" />
+      <!-- The package reads STEP, IGES and BREP too, for browsers. Here ModelReader does. -->
+      <PreviewFile Include="../ModelPreview/dist/*" Exclude="../ModelPreview/dist/occt-import-js.*;../ModelPreview/dist/license.occt*.txt" />
       <Content Include="@(PreviewFile)" Link="ModelPreview/%(PreviewFile.Filename)%(PreviewFile.Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+
+  <!-- The native reader of STEP, IGES and BREP files, a program of its own. The first build on a
+       computer also builds Open CASCADE, which takes a while: see build/model-reader.ps1. -->
+  <ItemGroup>
+    <ReaderSource Include="../ModelReader/*.cpp;../ModelReader/*.manifest;../../build/model-reader.ps1;../../build/occt-*.patch" />
+  </ItemGroup>
+  <Target Name="BuildReader" BeforeTargets="IncludeReader" Inputs="@(ReaderSource)" Outputs="../ModelReader/dist/sources.txt">
+    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\..\build\model-reader.ps1&quot;" />
+  </Target>
+  <Target Name="IncludeReader" BeforeTargets="PrepareForBuild">
+    <ItemGroup>
+      <ReaderFile Include="../ModelReader/dist/*" />
+      <Content Include="@(ReaderFile)" Link="ModelReader/%(ReaderFile.Filename)%(ReaderFile.Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     </ItemGroup>
   </Target>
 </Project>

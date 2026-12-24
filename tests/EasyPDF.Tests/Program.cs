@@ -24,15 +24,36 @@ public static partial class Program
     internal static string Temp = null!;
 
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    private static int Preview(string path, string? archive = null)
+    private static int Preview(string path, string? archive = null, string? pictures = null)
     {
+        var started = Stopwatch.StartNew();
         App.Open(path, null);
         var window = App.Windows.OfType<ModelWindow>().Single();
         var view = (Microsoft.Web.WebView2.Wpf.WebView2)window.Content;
         PumpUntil(() => view.CoreWebView2 != null, "WebView2");
-        PumpUntil(() => Await(view.ExecuteScriptAsync("document.querySelector('button')?.hidden === false")) == "true", "model preview", 30000);
+        var stages = new List<string>();
+        void Picture(string name)
+        {
+            if (pictures is null) return;
+            using var file = File.Create(Path.Combine(pictures, name + ".png"));
+            Await(view.CoreWebView2.CapturePreviewAsync(Microsoft.Web.WebView2.Core.CoreWebView2CapturePreviewImageFormat.Png, file));
+        }
+        bool Shown()
+        {
+            var stage = Await(view.ExecuteScriptAsync("document.querySelector('#loading:not([hidden]) p')?.textContent ?? ''")).Trim('"');
+            if (stage.Length > 0 && (stages.Count == 0 || stages[^1] != stage))
+            {
+                stages.Add(stage);
+                if (stages.Count % 20 == 10) Picture($"loading-{stages.Count}");
+            }
+            return Await(view.ExecuteScriptAsync("document.querySelector('button')?.hidden === false")) == "true";
+        }
+        // A plant of hundreds of megabytes takes a minute, on a slow computer several.
+        PumpUntil(Shown, "model preview", 600000);
         Console.WriteLine("Model controls ready: " + Path.GetFileName(path) + " " +
-            Await(view.ExecuteScriptAsync("document.querySelector('span').textContent")));
+            Await(view.ExecuteScriptAsync("document.querySelector('span').textContent")) + $" after {started.Elapsed.TotalSeconds:0.0} s, {stages.Count} stages of progress");
+        Pump(500);
+        Picture("shown");
         if (archive == null) return 0;
         // PROJ-570: what the Pack and Go button does once the user has chosen the archive.
         Console.WriteLine("Pack and Go offered: " + Await(view.ExecuteScriptAsync("!document.querySelector('#pack-and-go').hidden")));
@@ -75,6 +96,7 @@ public static partial class Program
         try
         {
             if (args is ["--preview", var path]) return Preview(path);
+            if (args is ["--preview", var model, "--pictures", var folder]) return Preview(model, pictures: Directory.CreateDirectory(folder).FullName);
             if (args is ["--preview", var assembly, var archive]) return Preview(assembly, archive);
             if (args is ["--write-icon", var iconPath]) return Tools.WriteIcon(iconPath);
             if (args is ["--write-big", var bigPath]) { BigPdfWriter.Write(bigPath, 2000, needles: [499, 1499]); return 0; }
@@ -130,7 +152,7 @@ public static partial class Program
 
     private static IEnumerable<(string, Action)> AllChecks() =>
         EngineChecks.All().Concat(LinkChecks.All()).Concat(LayoutChecks.All()).Concat(ViewerChecks.All()).Concat(FeatureChecks.All())
-            .Concat(DrawingChecks.All()).Concat(NavigationChecks.All()).Concat(ModelChecks.All()).Concat(UpdateChecks.All()).Concat(ProcessChecks.All());
+            .Concat(DrawingChecks.All()).Concat(NavigationChecks.All()).Concat(ModelChecks.All()).Concat(ReaderChecks.All()).Concat(UpdateChecks.All()).Concat(ProcessChecks.All());
 
     private static void Run(string name, Action test)
     {

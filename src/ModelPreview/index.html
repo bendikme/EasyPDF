@@ -6,11 +6,16 @@
 <style>
   :root { color-scheme: light dark; font: 14px "Segoe UI", sans-serif }
   body { margin: 0; height: 100vh; display: grid; grid-template-rows: minmax(0, 1fr) auto }
-  canvas { width: 100%; height: 100%; background: light-dark(#edf1f6,#19212d) }
-  footer { display: flex; align-items: center; justify-content: center; gap: 16px; padding: 10px }
+  canvas { grid-area: 1 / 1; width: 100%; height: 100%; background: light-dark(#edf1f6,#19212d) }
+  #loading { grid-area: 1 / 1; place-self: center; width: min(320px, 80vw); text-align: center }
+  #loading[hidden] { display: none }
+  #loading p { margin: 12px 0 0; font-variant-numeric: tabular-nums }
+  progress { width: 100%; height: 8px; accent-color: light-dark(#17834a,#3fbf7a) }
+  footer { grid-row: 2; min-height: 30px; display: flex; align-items: center; justify-content: center; gap: 16px; padding: 10px }
   button { padding: 5px 16px; border-radius: 5px; border: 1px solid GrayText; font: inherit }
 </style>
 <canvas></canvas>
+<div id="loading" hidden><progress max="100"></progress><p></p></div>
 <footer><span role="status"></span><button hidden></button><button id="pack-and-go" hidden></button></footer>
 <script type="module" src="./desktop.js"></script>
 </html>

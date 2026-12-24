@@ -448,6 +448,15 @@ Detaljene står i {1}.</value>
   <data name="Model_LeftOut" xml:space="preserve">
     <value>Deler som ikke kunne leses, er utelatt ({0}).</value>
   </data>
+  <data name="Model_Progress" xml:space="preserve">
+    <value>Leser 3D-modellen … {0} %</value>
+  </data>
+  <data name="Model_Memory" xml:space="preserve">
+    <value>Det er ikke nok minne til denne 3D-modellen.</value>
+  </data>
+  <data name="Model_TooLarge" xml:space="preserve">
+    <value>Modellen er svært stor. Antall små deler som ikke vises: {0}.</value>
+  </data>
   <data name="Model_Hint" xml:space="preserve">
     <value>Dra for å snu, dra med høyre knapp for å flytte, rull for å zoome</value>
   </data>

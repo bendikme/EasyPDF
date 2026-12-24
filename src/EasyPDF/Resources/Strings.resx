@@ -448,6 +448,15 @@ The details are in {1}.</value>
   <data name="Model_LeftOut" xml:space="preserve">
     <value>Parts that could not be read are left out ({0}).</value>
   </data>
+  <data name="Model_Progress" xml:space="preserve">
+    <value>Reading the 3D model… {0}%</value>
+  </data>
+  <data name="Model_Memory" xml:space="preserve">
+    <value>There is not enough memory for this 3D model.</value>
+  </data>
+  <data name="Model_TooLarge" xml:space="preserve">
+    <value>The model is very large. Small parts not shown: {0}.</value>
+  </data>
   <data name="Model_Hint" xml:space="preserve">
     <value>Drag to turn, right-drag to move, wheel to zoom</value>
   </data>

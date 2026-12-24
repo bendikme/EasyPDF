@@ -1,0 +1,79 @@
+diff --git a/src/STEPCAFControl/STEPCAFControl_Reader.cxx b/src/STEPCAFControl/STEPCAFControl_Reader.cxx
+index 58845de2..85341b18 100644
+--- a/src/STEPCAFControl/STEPCAFControl_Reader.cxx
++++ b/src/STEPCAFControl/STEPCAFControl_Reader.cxx
+@@ -247,6 +247,18 @@
+ #include <Bnd_Box.hxx>
+ #include <BRepBndLib.hxx>
+ 
++// EasyPDF: a file only names others that lie beside it. A path - to another folder, or to a server
++// Windows would sign in to - is reduced to the file name at its end.
++static TCollection_AsciiString besideMainFile(const TCollection_AsciiString& theDirectory,
++                                              const Standard_CString         theName)
++{
++  Standard_CString aName = theName;
++  for (Standard_CString aChar = theName; *aChar; ++aChar)
++    if (*aChar == '/' || *aChar == '\\' || *aChar == ':')
++      aName = aChar + 1;
++  return theDirectory + aName;
++}
++
+ // skl 21.08.2003 for reading G&DT
+ // #include <StepRepr_CompoundItemDefinition.hxx>
+ // #include <StepRepr_CompoundItemDefinitionMember.hxx>
+@@ -679,9 +691,7 @@ Standard_Boolean STEPCAFControl_Reader::Transfer(STEPControl_Reader&
+     }
+ 
+     // compute true path to the extern file
+-    TCollection_AsciiString fullname = OSD_Path::AbsolutePath(dpath, filename);
+-    if (fullname.Length() <= 0)
+-      fullname = filename;
++    TCollection_AsciiString fullname = besideMainFile(dpath, filename);
+ 
+     // check for not the same file
+     TCollection_AsciiString aMainFullName = OSD_Path::AbsolutePath(dpath, aMainName);
+diff --git a/src/STEPConstruct/STEPConstruct_ExternRefs.cxx b/src/STEPConstruct/STEPConstruct_ExternRefs.cxx
+index 80329d66..8aa8cdb2 100644
+--- a/src/STEPConstruct/STEPConstruct_ExternRefs.cxx
++++ b/src/STEPConstruct/STEPConstruct_ExternRefs.cxx
+@@ -59,6 +59,18 @@
+ #include <OSD_File.hxx>
+ #include <OSD_Path.hxx>
+ 
++// EasyPDF: a file only names others that lie beside it. A path - to another folder, or to a server
++// Windows would sign in to - is reduced to the file name at its end.
++static TCollection_AsciiString besideMainFile(const TCollection_AsciiString& theDirectory,
++                                              const Standard_CString         theName)
++{
++  Standard_CString aName = theName;
++  for (Standard_CString aChar = theName; *aChar; ++aChar)
++    if (*aChar == '/' || *aChar == '\\' || *aChar == ':')
++      aName = aChar + 1;
++  return theDirectory + aName;
++}
++
+ //=================================================================================================
+ 
+ STEPConstruct_ExternRefs::STEPConstruct_ExternRefs() {}
+@@ -413,9 +425,7 @@ Standard_CString STEPConstruct_ExternRefs::FileName(const Standard_Integer num)
+   mainfile.SystemName(dpath);
+   if (aCStringFileName && aCStringFileName[0])
+   {
+-    TCollection_AsciiString fullname = OSD_Path::AbsolutePath(dpath, aCStringFileName);
+-    if (fullname.Length() <= 0)
+-      fullname = aCStringFileName;
++    TCollection_AsciiString fullname = besideMainFile(dpath, aCStringFileName);
+     if (!OSD_File(fullname).Exists())
+     {
+       oldFileName      = aCStringFileName;
+@@ -449,9 +459,7 @@ Standard_CString STEPConstruct_ExternRefs::FileName(const Standard_Integer num)
+       }
+     }
+   }
+-  TCollection_AsciiString fullname = OSD_Path::AbsolutePath(dpath, aCStringFileName);
+-  if (fullname.Length() <= 0)
+-    fullname = aCStringFileName;
++  TCollection_AsciiString fullname = besideMainFile(dpath, aCStringFileName);
+   if (!OSD_File(fullname).Exists())
+   {
+     if (oldFileName)
