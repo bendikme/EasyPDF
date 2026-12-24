@@ -40,27 +40,49 @@ public static partial class Program
         }
         bool Shown()
         {
+            if (window.Content is System.Windows.Controls.TextBlock message) throw new InvalidOperationException(message.Text);
+            if (Await(view.ExecuteScriptAsync("document.querySelector('#loading:not([hidden]) progress')?.hidden === true")) == "true")
+                throw new InvalidOperationException(Await(view.ExecuteScriptAsync("document.querySelector('#loading p').textContent")));
             var stage = Await(view.ExecuteScriptAsync("document.querySelector('#loading:not([hidden]) p')?.textContent ?? ''")).Trim('"');
             if (stage.Length > 0 && (stages.Count == 0 || stages[^1] != stage))
             {
                 stages.Add(stage);
                 if (stages.Count % 20 == 10) Picture($"loading-{stages.Count}");
             }
-            return Await(view.ExecuteScriptAsync("document.querySelector('button')?.hidden === false")) == "true";
+            return Await(view.ExecuteScriptAsync("document.querySelector('#tools')?.hidden === false")) == "true";
         }
         // A plant of hundreds of megabytes takes a minute, on a slow computer several.
         PumpUntil(Shown, "model preview", 600000);
         Console.WriteLine("Model controls ready: " + Path.GetFileName(path) + " " +
-            Await(view.ExecuteScriptAsync("document.querySelector('span').textContent")) + $" after {started.Elapsed.TotalSeconds:0.0} s, {stages.Count} stages of progress");
+            Await(view.ExecuteScriptAsync("document.querySelector('[role=status]').textContent")) + $" after {started.Elapsed.TotalSeconds:0.0} s, {stages.Count} stages of progress");
         Pump(500);
         Picture("shown");
+        if (pictures is not null)
+        {
+            void Choose(string what, string value) => Await(view.ExecuteScriptAsync(
+                $"{{ const s = document.querySelector('#{what}'); s.value = '{value}'; s.dispatchEvent(new Event('change')); }}"));
+            foreach (var value in new[] { "wireframe", "both", "hidden", "triangles" })
+            {
+                Choose("representation", value);
+                Pump(1500);
+                Picture(value);
+            }
+            Choose("representation", "surface");
+            Choose("projection", "orthographic");
+            Pump(1500);
+            Picture("orthographic");
+            Choose("projection", "perspective");
+            Await(view.ExecuteScriptAsync("document.querySelector('#shadows').click()"));
+            Pump(1500);
+            Picture("without-shadows");
+        }
         if (archive == null) return 0;
         // PROJ-570: what the Pack and Go button does once the user has chosen the archive.
         Console.WriteLine("Pack and Go offered: " + Await(view.ExecuteScriptAsync("!document.querySelector('#pack-and-go').hidden")));
         Await(window.OpenArchive(archive));
         PumpUntil(() => Await(view.ExecuteScriptAsync("document.body.dataset.shown")) == "\"2\"", "model preview with Pack and Go", 30000);
-        Console.WriteLine("With Pack and Go: " + Await(view.ExecuteScriptAsync("document.querySelector('span').textContent")) +
-            " | unresolved: " + Await(view.ExecuteScriptAsync("document.querySelector('span').title")));
+        Console.WriteLine("With Pack and Go: " + Await(view.ExecuteScriptAsync("document.querySelector('[role=status]').textContent")) +
+            " | unresolved: " + Await(view.ExecuteScriptAsync("document.querySelector('[role=status]').title")));
         return 0;
     }
 

@@ -89,6 +89,13 @@ internal sealed class ModelWindow : Window
                 progress = Strings.Model_Progress, leftOut = Strings.Model_LeftOut, tooLarge = Strings.Model_TooLarge,
                 packAndGo = Strings.Model_PackAndGo, packAndGoHint = Strings.Model_PackAndGoHint,
                 resolved = Strings.Model_Resolved, archiveFailed = Strings.Model_ArchiveFailed,
+                representations = new
+                {
+                    title = Strings.Model_Representation, surface = Strings.Model_Surfaces, wireframe = Strings.Model_Wireframe,
+                    both = Strings.Model_SurfacesAndEdges, hidden = Strings.Model_HiddenLines, triangles = Strings.Model_Triangles,
+                },
+                projections = new { title = Strings.Model_Projection, perspective = Strings.Model_Perspective, orthographic = Strings.Model_Orthographic },
+                shadows = Strings.Model_Shadows,
             };
             if (ModelReader.Reads(FilePath))
             {
@@ -116,12 +123,12 @@ internal sealed class ModelWindow : Window
                     TaskbarItemInfo.ProgressValue = message.Percent / 100.0;
                     Tell(new { kind = "progress", percent = message.Percent });
                     break;
-                case ModelReader.Kind.Triangles:
+                case ModelReader.Kind.Triangles or ModelReader.Kind.Lines:
                     var browser = _view.CoreWebView2;
                     using (var buffer = browser.Environment.CreateSharedBuffer((ulong)message.Data.Length))
                     {
                         using (var output = buffer.OpenStream()) output.Write(message.Data.Span);
-                        browser.PostSharedBufferToScript(buffer, CoreWebView2SharedBufferAccess.ReadOnly, """{"kind":"triangles"}""");
+                        browser.PostSharedBufferToScript(buffer, CoreWebView2SharedBufferAccess.ReadOnly, message.Kind == ModelReader.Kind.Lines ? """{"kind":"lines"}""" : """{"kind":"triangles"}""");
                     }
                     batches++;
                     break;

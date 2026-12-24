@@ -21,7 +21,7 @@ internal static class ReaderChecks
     ];
 
     private sealed record Read(ModelReader.Kind End, ModelReader.Failure Reason, int Unread, int LeftOut,
-        Dictionary<int, int> Colors, float[] Size, List<int> Progress)
+        Dictionary<int, int> Colors, float[] Size, List<int> Progress, int Edges)
     {
         public int Triangles => Colors.Values.Sum();
     }
@@ -31,6 +31,7 @@ internal static class ReaderChecks
         using var reader = ModelReader.Start(path);
         var colors = new Dictionary<int, int>();
         var progress = new List<int>();
+        var edges = 0;
         float[] low = [float.MaxValue, float.MaxValue, float.MaxValue], high = [float.MinValue, float.MinValue, float.MinValue];
         while (true)
         {
@@ -43,28 +44,42 @@ internal static class ReaderChecks
                 case ModelReader.Kind.Triangles:
                     Take(message.Data.Span, colors, low, high);
                     break;
+                case ModelReader.Kind.Lines:
+                    edges += message.Data.Length / 24;
+                    break;
                 case ModelReader.Kind.Failed:
-                    return new Read(message.Kind, message.Reason, 0, 0, colors, [], progress);
+                    return new Read(message.Kind, message.Reason, 0, 0, colors, [], progress, edges);
                 default:
-                    return new Read(message.Kind, default, message.Unread, message.LeftOut, colors, [.. high.Zip(low, (h, l) => h - l)], progress);
+                    return new Read(message.Kind, default, message.Unread, message.LeftOut, colors, [.. high.Zip(low, (h, l) => h - l)], progress, edges);
             }
         }
     }), 30000);
 
     private static void Take(ReadOnlySpan<byte> data, Dictionary<int, int> colors, float[] low, float[] high)
     {
-        // Nine numbers a triangle: four bytes each for its corners, then one each for their colours.
-        Equal(data.Length % 45, 0, "whole triangles");
-        var count = data.Length / 5;
-        var xyz = MemoryMarshal.Cast<byte, float>(data[..(count * 4)]);
-        for (var i = 0; i < count; i++)
+        var counts = MemoryMarshal.Cast<byte, int>(data[..8]);
+        int points = counts[0], corners = counts[1];
+        Equal(data.Length, 8 + (points * 24) + (corners * 4), "a whole message");
+        var xyz = MemoryMarshal.Cast<byte, float>(data.Slice(8, points * 12));
+        var indices = MemoryMarshal.Cast<byte, int>(data.Slice(8 + (points * 12), corners * 4));
+        var normals = MemoryMarshal.Cast<byte, short>(data.Slice(8 + (points * 12) + (corners * 4), points * 8));
+        var rgba = data[^(points * 4)..];
+        for (var i = 0; i < xyz.Length; i++)
         {
             low[i % 3] = Math.Min(low[i % 3], xyz[i]);
             high[i % 3] = Math.Max(high[i % 3], xyz[i]);
         }
-        for (var i = count * 4; i < data.Length; i += 9)
+        for (var i = 0; i < corners; i += 3)
         {
-            var color = (data[i] << 16) | (data[i + 1] << 8) | data[i + 2];
+            int a = indices[i] * 3, b = indices[i + 1] * 3, c = indices[i + 2] * 3;
+            // The way round the corners and the normal agree on which side is out.
+            var p = new System.Numerics.Vector3(xyz[a], xyz[a + 1], xyz[a + 2]);
+            var across = System.Numerics.Vector3.Cross(new(xyz[b] - p.X, xyz[b + 1] - p.Y, xyz[b + 2] - p.Z), new(xyz[c] - p.X, xyz[c + 1] - p.Y, xyz[c + 2] - p.Z));
+            var normal = new System.Numerics.Vector3(normals[indices[i] * 4], normals[(indices[i] * 4) + 1], normals[(indices[i] * 4) + 2]) / 32767;
+            Near(normal.Length(), 1, 0.001, "a normal's length");
+            Check(System.Numerics.Vector3.Dot(System.Numerics.Vector3.Normalize(across), normal) > 0.9, "a normal at right angles to its triangle, outwards");
+            var at = indices[i] * 4;
+            var color = (rgba[at] << 16) | (rgba[at + 1] << 8) | rgba[at + 2];
             colors[color] = colors.GetValueOrDefault(color) + 1;
         }
     }
@@ -86,6 +101,8 @@ internal static class ReaderChecks
         Equal(read.Colors.Count, 2, "its colours");
         Equal(read.Colors.GetValueOrDefault(0xFF0000), 24, "twelve triangles for each red box");
         Check(read.Colors.GetValueOrDefault(0x00FF00) > 40, "and a round green cylinder");
+        // Twelve edges for each box and two circles: not the seam down the cylinder's side.
+        Check(read.Edges > 24 && (read.Edges - 24) % 2 == 0, $"the parts' edges: {read.Edges}");
         Check(read.Progress.Count > 1 && read.Progress.SequenceEqual(read.Progress.Distinct().Order()), $"progress only goes up: {string.Join(" ", read.Progress)}");
         Check(read.Progress[^1] is >= 90 and <= 100, "to the end");
     }

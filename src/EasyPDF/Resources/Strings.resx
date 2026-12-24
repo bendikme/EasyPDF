@@ -457,6 +457,36 @@ The details are in {1}.</value>
   <data name="Model_TooLarge" xml:space="preserve">
     <value>The model is very large. Small parts not shown: {0}.</value>
   </data>
+  <data name="Model_Representation" xml:space="preserve">
+    <value>Representation</value>
+  </data>
+  <data name="Model_Surfaces" xml:space="preserve">
+    <value>Surfaces</value>
+  </data>
+  <data name="Model_Wireframe" xml:space="preserve">
+    <value>Wireframe</value>
+  </data>
+  <data name="Model_SurfacesAndEdges" xml:space="preserve">
+    <value>Surfaces and edges</value>
+  </data>
+  <data name="Model_HiddenLines" xml:space="preserve">
+    <value>Hidden lines removed</value>
+  </data>
+  <data name="Model_Triangles" xml:space="preserve">
+    <value>Triangles</value>
+  </data>
+  <data name="Model_Projection" xml:space="preserve">
+    <value>Projection</value>
+  </data>
+  <data name="Model_Perspective" xml:space="preserve">
+    <value>Perspective</value>
+  </data>
+  <data name="Model_Orthographic" xml:space="preserve">
+    <value>Orthographic</value>
+  </data>
+  <data name="Model_Shadows" xml:space="preserve">
+    <value>Shadows</value>
+  </data>
   <data name="Model_Hint" xml:space="preserve">
     <value>Drag to turn, right-drag to move, wheel to zoom</value>
   </data>

@@ -457,6 +457,36 @@ Detaljene står i {1}.</value>
   <data name="Model_TooLarge" xml:space="preserve">
     <value>Modellen er svært stor. Antall små deler som ikke vises: {0}.</value>
   </data>
+  <data name="Model_Representation" xml:space="preserve">
+    <value>Representasjon</value>
+  </data>
+  <data name="Model_Surfaces" xml:space="preserve">
+    <value>Flater</value>
+  </data>
+  <data name="Model_Wireframe" xml:space="preserve">
+    <value>Trådramme</value>
+  </data>
+  <data name="Model_SurfacesAndEdges" xml:space="preserve">
+    <value>Flater og kanter</value>
+  </data>
+  <data name="Model_HiddenLines" xml:space="preserve">
+    <value>Uten skjulte linjer</value>
+  </data>
+  <data name="Model_Triangles" xml:space="preserve">
+    <value>Trekanter</value>
+  </data>
+  <data name="Model_Projection" xml:space="preserve">
+    <value>Projeksjon</value>
+  </data>
+  <data name="Model_Perspective" xml:space="preserve">
+    <value>Perspektiv</value>
+  </data>
+  <data name="Model_Orthographic" xml:space="preserve">
+    <value>Ortografisk</value>
+  </data>
+  <data name="Model_Shadows" xml:space="preserve">
+    <value>Skygger</value>
+  </data>
   <data name="Model_Hint" xml:space="preserve">
     <value>Dra for å snu, dra med høyre knapp for å flytte, rull for å zoome</value>
   </data>

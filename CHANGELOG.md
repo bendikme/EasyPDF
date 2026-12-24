@@ -5,7 +5,12 @@ notes of its GitHub release, so every version tagged needs one here.
 
 ## Unreleased
 
-- SolidWorks assemblies: Pack and Go… opens the assembly's Pack and Go archive (.zip) to show components the assembly did not save. A component is taken only from the part file of the same name saved in the configuration the assembly uses. Paths saved in the model are never opened, and components still missing are listed in the status tooltip. The model preview package is 1.2.0.
+- STEP, IGES and BREP files open whatever their size. They are read by a 64-bit program of its own instead of in the browser component, which ran out of memory at 2 GB and gave up after two minutes. A 342 MB robot cell opens in about 40 seconds. Assemblies with their parts in separate files beside them open too.
+- A bar shows how far the reading of a STEP, IGES or BREP file has come, also on the taskbar.
+- Show a model as surfaces, wireframe, surfaces and edges, with hidden lines removed or as triangles, in perspective or orthographic. The choice is remembered.
+- Shadows and darker corners give models depth, and round surfaces in STEP files are smooth. Shadows can be switched off.
+- A file that cannot be shown says why when there is not enough memory or nothing in it to draw.
+- SolidWorks assemblies: Pack and Go… opens the assembly's Pack and Go archive (.zip) to show components the assembly did not save. A component is taken only from the part file of the same name saved in the configuration the assembly uses. Paths saved in the model are never opened, and components still missing are listed in the status tooltip. The model preview package is 1.3.0.
 
 ## 1.6.0 - 2026-12-15
 

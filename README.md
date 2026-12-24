@@ -105,10 +105,22 @@ follows every kind of link a PDF can hold.
   it is clicked. U3D models are not shown yet.
 - **3D model preview.** Open or drop a STEP/STP, IFC, IGES/IGS, BREP, SLDASM or SLDPRT file. Drag to orbit,
   right-drag to pan, scroll to zoom and press Home to fit. The model opens in a separate
-  window and stays on this computer. Model imports require WebGL 2. They are limited to
-  512 MiB of input, eight million triangles and two minutes of processing. This is a
-  tessellated surface preview for visual review. Properties, annotations and transparency
-  from the CAD authoring program are not reproduced.
+  window and stays on this computer. It is shown as surfaces, wireframe, surfaces and edges, with
+  hidden lines removed or as triangles, in perspective or orthographic, with shadows or without;
+  the choice is kept for the next model. This is a tessellated preview for visual review.
+  Properties, annotations and transparency from the CAD authoring program are not reproduced.
+  Showing a model requires WebGL 2.
+- **Large STEP files.** STEP, IGES and BREP files are read by `EasyPDF.ModelReader.exe`, a 64-bit
+  program of its own built on Open CASCADE, with a bar that shows how far it has come. It has
+  no limit on the file's size or the time it takes: a robot cell of 342 MB, with 1056 parts placed
+  and 4.6 million triangles, takes about 40 seconds and 2 GB of memory. Only what makes the shapes
+  is read. Bodies that share no edge are healed and meshed side by side, on every core. Of a model
+  of more than eight million triangles a coarser one is made, and if that is still too much the
+  smallest parts are left out and counted. An assembly whose parts are in files of their own finds
+  them beside it, by file name only: a path in it is never followed, so no server is touched.
+  Closing the window stops the reader, and a file that brings it down leaves EasyPDF running.
+- **Other models.** IFC and SolidWorks files are read in the window itself, up to 512 MiB, eight
+  million triangles and two minutes.
 - **SolidWorks assemblies and parts.** The preview reads the graphics embedded in the file.
   It uses the saved assembly configuration and skips hidden and suppressed components. No external
   references are opened. If a visible component cannot be placed, the viewer reports a partial
@@ -201,10 +213,15 @@ are in the More menu. Downloads go to `%LOCALAPPDATA%\EasyPDF\updates` and nowhe
 - Windows 10 1809 or newer, x64
 - Standalone 3D models require the Microsoft Edge WebView2 Runtime. PDF and DWG/DXF
   viewing do not load the browser runtime.
-- Building requires the .NET 10 SDK, Node.js 22+ with npm, and WiX 5 for the installer.
+- Building requires the .NET 10 SDK, Node.js 22+ with npm, WiX 5 for the installer, and Visual
+  Studio or its Build Tools with "Desktop development with C++" for the model reader.
+  The first build on a computer also builds Open CASCADE from its pinned source: five minutes on
+  a fast computer, half an hour on a slow one. It is kept in `%LOCALAPPDATA%\EasyPDF.Build` (or the
+  folder `EASYPDF_OCCT` names) for every later build and checkout. See `build\model-reader.ps1`.
   The build restores the locked dependencies of `src/ModelPreview` when its sources change.
   Run `dotnet run --project tests/EasyPDF.Tests -- --preview path/to/model.step` to
-  check an import in a hidden window; add a Pack and Go archive after an assembly to check it too.
+  check an import in a hidden window; add a Pack and Go archive after an assembly to check it too,
+  or `--pictures folder` to get a picture of every way of showing it.
   `npm test` in `src/ModelPreview` runs the SolidWorks and archive reader tests.
 
 ## Building

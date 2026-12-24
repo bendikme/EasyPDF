@@ -17,7 +17,7 @@ internal sealed class ModelReader : IDisposable
         /// <summary><see cref="Message.Percent"/> of the way.</summary>
         Progress = 1,
 
-        /// <summary><see cref="Message.Data"/>: float xyz for each corner, then byte rgb for each.</summary>
+        /// <summary><see cref="Message.Data"/>: points, the triangles between them, normals and colours, as ModelReader.cpp says.</summary>
         Triangles = 2,
 
         /// <summary>That was all of it.</summary>
@@ -25,6 +25,9 @@ internal sealed class ModelReader : IDisposable
 
         /// <summary>It cannot be shown, because of <see cref="Message.Reason"/>.</summary>
         Failed = 4,
+
+        /// <summary><see cref="Message.Data"/>: the parts' edges, float xyz for both ends of each piece.</summary>
+        Lines = 5,
     }
 
     internal enum Failure
@@ -50,7 +53,7 @@ internal sealed class ModelReader : IDisposable
     }
 
     /// <summary>More than the reader ever puts in one message: anything longer is not its.</summary>
-    private const uint LongestMessage = 16 << 20;
+    private const uint LongestMessage = 256 << 20;
 
     private readonly Process _process;
     private readonly Stream _output;

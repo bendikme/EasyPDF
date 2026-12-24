@@ -8,3 +8,4 @@ EasyPDF ships these components; their licences travel with the executable in `li
 | [Roboto](https://fonts.google.com/specimen/Roboto) | The UI font, compiled into the app | SIL Open Font License 1.1 (`Roboto-OFL.txt`) |
 | [prc-rs](https://github.com/ralovich/prc-rs) (Kristóf Ralovich) | Reading 3D models (PRC): the bit reader, Huffman decoding and table of common doubles are ported from it | MIT (`prc-rs\LICENSE.txt`) |
 | [ACadSharp](https://github.com/DomCR/ACadSharp) 3.8.67 (Albert Domenech) | Reading DWG and DXF drawings | MIT (`ACadSharp\LICENSE.txt`) |
+| [Open CASCADE Technology](https://github.com/Open-Cascade-SAS/OCCT) 7.9.3, with a small change | Reading STEP, IGES and BREP models, in `ModelReader\` as separate, replaceable `TK*.dll` files | LGPL 2.1 with the Open CASCADE exception (`..\ModelReader\LICENSE_LGPL_21.txt`, `OCCT_LGPL_EXCEPTION.txt`); its source and the change in `sources.txt` there |

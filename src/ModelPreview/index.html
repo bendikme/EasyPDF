@@ -4,18 +4,58 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; object-src 'none'; base-uri 'none'">
 <title>EasyPDF</title>
 <style>
-  :root { color-scheme: light dark; font: 14px "Segoe UI", sans-serif }
-  body { margin: 0; height: 100vh; display: grid; grid-template-rows: minmax(0, 1fr) auto }
-  canvas { grid-area: 1 / 1; width: 100%; height: 100%; background: light-dark(#edf1f6,#19212d) }
+  :root {
+    color-scheme: light dark; font: 14px "Segoe UI", sans-serif;
+    --line: light-dark(#c9d1db,#3c4757); --bar: light-dark(#fff,#141b25); --hover: light-dark(#eef2f6,#222c3a);
+    --accent: light-dark(#17834a,#3fbf7a); --chosen: light-dark(#e1f3e9,#1d3a2b);
+  }
+  body { margin: 0; height: 100vh; display: grid; grid-template-rows: minmax(0, 1fr) auto; overflow: hidden }
+  canvas { grid-area: 1 / 1; width: 100%; height: 100%; background: light-dark(#edf1f6,#19212d); touch-action: none }
   #loading { grid-area: 1 / 1; place-self: center; width: min(320px, 80vw); text-align: center }
-  #loading[hidden] { display: none }
   #loading p { margin: 12px 0 0; font-variant-numeric: tabular-nums }
-  progress { width: 100%; height: 8px; accent-color: light-dark(#17834a,#3fbf7a) }
-  footer { grid-row: 2; min-height: 30px; display: flex; align-items: center; justify-content: center; gap: 16px; padding: 10px }
-  button { padding: 5px 16px; border-radius: 5px; border: 1px solid GrayText; font: inherit }
+  progress { width: 100%; height: 8px; accent-color: var(--accent) }
+  footer { grid-row: 2; min-height: 32px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; background: var(--bar) }
+  [role=status] { flex: 1 1 240px; text-wrap: balance }
+  #tools { display: flex; flex-wrap: wrap; gap: 8px }
+  [hidden] { display: none !important }
+  button, select { box-sizing: border-box; height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--bar); color: inherit; font: inherit }
+  button:hover:enabled, select:hover, option:hover, option:focus-visible { background: var(--hover) }
+  button:disabled { opacity: .45 }
+  [aria-pressed=true]:enabled, option:checked { background: var(--chosen); border-color: var(--accent) }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px }
+  svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.1; stroke-linejoin: round }
+  svg .face { fill: light-dark(#9fb6cf,#5f7c9c) }
+  svg .side { fill: light-dark(#7793b1,#46607e) }
+  svg .far { stroke-opacity: .45 }
+  select, ::picker(select) { appearance: base-select }
+  select, option, selectedcontent, #shadows { display: inline-flex; align-items: center; gap: 8px }
+  select::picker-icon { font-size: 9px; opacity: .7 }
+  ::picker(select) { margin: 4px 0; padding: 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--bar); color: inherit; box-shadow: 0 6px 20px #0003 }
+  option { display: flex; padding: 6px 12px 6px 8px; border: 1px solid transparent; border-radius: 5px }
+  option::checkmark { display: none }
 </style>
 <canvas></canvas>
 <div id="loading" hidden><progress max="100"></progress><p></p></div>
-<footer><span role="status"></span><button hidden></button><button id="pack-and-go" hidden></button></footer>
+<footer>
+  <span role="status"></span>
+  <button id="pack-and-go" hidden></button>
+  <div id="tools" hidden>
+    <select id="representation">
+      <button><selectedcontent></selectedcontent></button>
+      <option value="surface"><svg viewBox="0 0 18 18"><path class="face" stroke="none" d="M2 6h9v10H2zM2 6l4-4h10l-5 4z"/><path class="side" stroke="none" d="M11 6l5-4v9l-5 5z"/></svg><span></span></option>
+      <option value="wireframe"><svg viewBox="0 0 18 18"><path d="M2 6h9v10H2zM6 2h10v9H6zM2 6l4-4M11 6l5-4M11 16l5-5M2 16l4-5"/></svg><span></span></option>
+      <option value="both"><svg viewBox="0 0 18 18"><path class="face" d="M2 6h9v10H2zM2 6l4-4h10l-5 4z"/><path class="side" d="M11 6l5-4v9l-5 5z"/></svg><span></span></option>
+      <option value="hidden"><svg viewBox="0 0 18 18"><path d="M2 6h9v10H2zM2 6l4-4h10l-5 4zM11 6l5-4v9l-5 5z"/></svg><span></span></option>
+      <option value="triangles"><svg viewBox="0 0 18 18"><path d="M2 6h9v10H2zM2 6l4-4h10l-5 4zM11 6l5-4v9l-5 5zM2 16l9-10M11 16l5-14M2 6l14-4"/></svg><span></span></option>
+    </select>
+    <select id="projection">
+      <button><selectedcontent></selectedcontent></button>
+      <option value="perspective"><svg viewBox="0 0 18 18"><path d="M2 3v12l14-3V6zM2 9h14M8 4.3v9.4"/></svg><span></span></option>
+      <option value="orthographic"><svg viewBox="0 0 18 18"><path d="M2 3h14v12H2zM2 9h14M9 3v12"/></svg><span></span></option>
+    </select>
+    <button id="shadows" aria-pressed="true"><svg viewBox="0 0 18 18"><ellipse cx="10.5" cy="14.5" rx="6.5" ry="2" fill="currentColor" stroke="none" opacity=".35"/><circle class="face" cx="8" cy="8" r="5.5"/></svg><span></span></button>
+    <button id="home"></button>
+  </div>
+</footer>
 <script type="module" src="./desktop.js"></script>
 </html>

@@ -1,22 +1,66 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
+import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
 
-// What is seen of a preview: triangles are added as they come, and shown once ready() says they
-// are all there. No animation loop. Draw only after a camera change or resize.
+export const representations = ["surface", "wireframe", "both", "hidden", "triangles"];
+
+// Occlusion darkens the picture that is already on the canvas, so that keeps its smooth edges.
+const darken = {
+  uniforms: { map: { value: null } },
+  vertexShader: "varying vec2 at; void main() { at = uv; gl_Position = vec4(position.xy, 0., 1.); }",
+  fragmentShader: "uniform sampler2D map; varying vec2 at; void main() { gl_FragColor = vec4(mix(vec3(1.), texture2D(map, at).rgb, .8), 1.); }",
+  transparent: true, depthTest: false, depthWrite: false,
+  blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.ZeroFactor,
+  blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor
+};
+
+// What is seen of a preview: triangles and edges are added as they come, and shown once ready()
+// says they are all there. No animation loop. Draw only after a change.
 export function createView(canvas, onReady, onError) {
   const scene = new THREE.Scene();
-  const material = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, flatShading: true });
-  const model = new THREE.Group();
-  const camera = new THREE.PerspectiveCamera(40, 1, 0.001, 100);
-  let renderer, controls, resize, frame, disposed = false;
+  const model = new THREE.Group(), faces = new THREE.Group(), outline = new THREE.Group(), rims = new THREE.Group();
+  rims.visible = false;
+  model.add(faces, rims, outline);
+  const solid = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.75, metalness: 0,
+    polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+  // Hides what is behind it and is not seen itself.
+  const mask = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+  const mesh = new THREE.MeshBasicMaterial({ vertexColors: true, wireframe: true });
+  // Where lines lie close they darken; one alone stays light.
+  const ink = new THREE.LineBasicMaterial({ transparent: true });
+  // What is round has no edge where it turns away. Its far side, a line's width larger and just
+  // behind, shows as one.
+  const rim = new THREE.ShaderMaterial({ side: THREE.BackSide, transparent: true,
+    uniforms: { color: { value: ink.color }, opacity: { value: 1 }, pixel: { value: new THREE.Vector2() } },
+    vertexShader: `uniform vec2 pixel;
+      void main() {
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+        vec2 out2 = (projectionMatrix * vec4(normalMatrix * normal, 0.)).xy / pixel;
+        gl_Position.xy += normalize(out2 + vec2(1e-6)) * pixel * gl_Position.w;
+        gl_Position.z += 2e-5 * gl_Position.w;
+      }`,
+    fragmentShader: "uniform vec3 color; uniform float opacity; void main() { gl_FragColor = vec4(color, opacity); }" });
+  const perspective = new THREE.PerspectiveCamera(40, 1, 0.001, 100);
+  const orthographic = new THREE.OrthographicCamera(-1, 1, 1, -1, -1, 1);
+  const key = new THREE.DirectionalLight(0xffffff), sky = new THREE.HemisphereLight(0xffffff, 0xabb7c6);
+  const lamp = new THREE.DirectionalLight(0xffffff);
+  let camera = perspective, renderer, controls, resize, frame, still, disposed = false;
+  let representation = "surface", shadows = false, edgesMade = false;
+  let occlusion, darkening, keepsUp = true, lastFrame = 0, slowFrames = 0;
+
   function dispose() {
     if (disposed) return;
     disposed = true;
     cancelAnimationFrame(frame);
+    clearTimeout(still);
     resize?.disconnect();
     controls?.dispose();
-    for (const mesh of model.children) mesh.geometry.dispose();
-    material.dispose();
+    dropOcclusion();
+    for (const part of [...faces.children, ...outline.children]) part.geometry.dispose();
+    for (const material of [solid, mask, mesh, ink, rim]) material.dispose();
+    key.dispose();
     renderer?.dispose();
     renderer?.forceContextLoss();
   }
@@ -25,31 +69,197 @@ export function createView(canvas, onReady, onError) {
     dispose();
     onError();
   }
+
+  // ---------------------------------------------------------------- drawing
+
+  function dropOcclusion() {
+    occlusion?.dispose();
+    darkening?.material.dispose();
+    darkening?.dispose();
+    occlusion = darkening = null;
+  }
+  function occlude() {
+    if (!occlusion) {
+      const size = renderer.getDrawingBufferSize(new THREE.Vector2());
+      occlusion = new GTAOPass(scene, camera, size.x, size.y, undefined, { samples: 24, distanceExponent: 1, distanceFallOff: 1, scale: 1 },
+        { radius: 8, samples: 24, rings: 2, lumaPhi: 10, depthPhi: 2, normalPhi: 3 });
+      occlusion.output = GTAOPass.OUTPUT.Off;
+      occlusion.normalMaterial.side = THREE.DoubleSide;
+      darkening = new FullScreenQuad(new THREE.ShaderMaterial(darken));
+      darkening.material.uniforms.map.value = occlusion.gtaoMap;
+    }
+    // Corners are looked for within a small part of what is in view: a plant's bays, a gripper's
+    // joints. What is further in front of something than that does not darken it.
+    const reach = viewHeight() / 25;
+    occlusion.updateGtaoMaterial({ radius: reach, thickness: reach });
+    occlusion.render(renderer);
+    // It leaves its own buffer the one that is drawn to.
+    renderer.setRenderTarget(null);
+    renderer.autoClear = false;
+    darkening.render(renderer);
+    renderer.autoClear = true;
+  }
+  // How much of the model the window is high, at the point turned about.
+  function viewHeight() {
+    return camera.isPerspectiveCamera
+      ? 2 * camera.position.distanceTo(controls.target) * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))
+      : 2 / camera.zoom;
+  }
+  // The model is one unit round the origin. Near and far close about it, so that edges keep in
+  // front of their faces and nothing is cut off.
+  function clip() {
+    const ahead = -camera.position.dot(camera.getWorldDirection(new THREE.Vector3()));
+    if (camera.isPerspectiveCamera) {
+      camera.near = Math.max(ahead - 1.02, Math.min(0.01, viewHeight() * 0.02));
+      camera.far = Math.max(ahead + 1.02, camera.near * 2);
+    } else {
+      camera.near = ahead - 1.02;
+      camera.far = ahead + 1.02;
+    }
+    camera.updateProjectionMatrix();
+  }
+  const isShaded = () => representation === "surface" || representation === "both";
+  function paint(settled) {
+    clip();
+    lamp.position.copy(camera.position).sub(controls.target);
+    renderer.render(scene, camera);
+    if (shadows && isShaded() && (settled || keepsUp)) occlude();
+  }
   function draw() {
-    if (frame || disposed) return;
-    frame = requestAnimationFrame(() => {
+    if (frame || disposed || !renderer) return;
+    frame = requestAnimationFrame(time => {
       frame = null;
-      renderer.render(scene, camera);
+      // Occlusion draws the model once more. While it moves, only where that is not too much.
+      if (time - lastFrame < 250) slowFrames = time - lastFrame > 45 ? slowFrames + 1 : 0;
+      if (slowFrames > 2) keepsUp = false;
+      lastFrame = time;
+      paint(false);
+      if (keepsUp) return;
+      clearTimeout(still);
+      still = setTimeout(() => { if (!disposed) paint(true); }, 160);
     });
   }
+
+  // ---------------------------------------------------------------- the camera
+
   function fit() {
-    const angle = THREE.MathUtils.degToRad(camera.fov / 2);
-    const distance = 1.06 / Math.sin(Math.min(angle, Math.atan(Math.tan(angle)*camera.aspect)));
+    const angle = THREE.MathUtils.degToRad(perspective.fov / 2);
+    const distance = 1.06 / Math.sin(Math.min(angle, Math.atan(Math.tan(angle)*perspective.aspect)));
     controls.target.set(0, 0, 0);
     camera.position.set(1, 0.8, 1.3).setLength(distance);
+    orthographic.zoom = Math.min(1, perspective.aspect) / 1.06;
     controls.update();
     draw();
   }
   function zoom(factor) {
-    camera.position.sub(controls.target).multiplyScalar(factor).add(controls.target);
+    if (camera.isPerspectiveCamera) camera.position.sub(controls.target).multiplyScalar(factor).add(controls.target);
+    else camera.zoom /= factor;
     controls.update();
+    draw();
   }
+  // The other camera shows the point turned about just as large, from the same side.
+  function setProjection(name) {
+    const next = name === "orthographic" ? orthographic : perspective;
+    if (next === camera) return;
+    const height = viewHeight(), away = camera.position.clone().sub(controls.target);
+    if (next.isPerspectiveCamera) away.setLength(height / 2 / Math.tan(THREE.MathUtils.degToRad(next.fov / 2)));
+    else next.zoom = 2 / height;
+    next.position.copy(controls.target).add(away);
+    next.quaternion.copy(camera.quaternion);
+    camera = next;
+    controls.object = next;
+    controls.update();
+    dropOcclusion();
+    draw();
+  }
+
+  // ---------------------------------------------------------------- how it is shown
+
+  function setInk() {
+    const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+    ink.color.set(dark && representation !== "both" ? 0xc3cedb : 0x1d2733);
+    // A white part's triangles have to show on a light ground.
+    mesh.color.set(dark ? 0xffffff : 0x8c8c8c);
+    ink.opacity = rim.uniforms.opacity.value = representation === "both" ? 0.5 : 0.75;
+  }
+  // A format that gives no edges: where two triangles meet at more than 25 degrees. One batch at a
+  // time, with the window free in between.
+  async function makeEdges() {
+    if (edgesMade) return;
+    edgesMade = true;
+    for (const part of [...faces.children]) {
+      await new Promise(resolve => setTimeout(resolve));
+      if (disposed) return;
+      outline.add(new THREE.LineSegments(new THREE.EdgesGeometry(part.geometry, 25), ink));
+      draw();
+    }
+  }
+  function setRepresentation(name) {
+    representation = representations.includes(name) ? name : "surface";
+    const material = representation === "triangles" ? mesh : representation === "hidden" ? mask : solid;
+    for (const part of faces.children) part.material = material;
+    faces.visible = representation !== "wireframe";
+    outline.visible = representation !== "surface" && representation !== "triangles";
+    if (outline.visible) makeEdges();
+    rims.visible = representation === "hidden";
+    if (rims.visible && !rims.children.length)
+      for (const part of faces.children) rims.add(new THREE.Mesh(part.geometry, rim));
+    setInk();
+    draw();
+  }
+  function setShadows(on) {
+    shadows = on;
+    key.castShadow = on;
+    // Shadows only show against light that comes from somewhere.
+    key.intensity = on ? 2.1 : 2;
+    sky.intensity = on ? 1.1 : 1.45;
+    lamp.intensity = on ? 0.4 : 0;
+    if (renderer) renderer.shadowMap.needsUpdate = true;
+    draw();
+  }
+
+  // ---------------------------------------------------------------- the model
+
+  function put(geometry) {
+    const part = new THREE.Mesh(geometry, solid);
+    part.castShadow = part.receiveShadow = true;
+    faces.add(part);
+  }
+  // Loose triangles: three points each, that share nothing. Every one is flat.
   function add(xyz, rgb) {
+    if (disposed) return;
+    const normals = new Int16Array(xyz.length / 3 * 4);
+    for (let i = 0, n = 0; i < xyz.length; i += 9) {
+      const ax = xyz[i+3]-xyz[i], ay = xyz[i+4]-xyz[i+1], az = xyz[i+5]-xyz[i+2];
+      const bx = xyz[i+6]-xyz[i], by = xyz[i+7]-xyz[i+1], bz = xyz[i+8]-xyz[i+2];
+      const x = ay*bz - az*by, y = az*bx - ax*bz, z = ax*by - ay*bx;
+      const size = 32767 / (Math.hypot(x, y, z) || 1);
+      for (let corner = 0; corner < 3; corner++, n += 4) {
+        normals[n] = x*size; normals[n+1] = y*size; normals[n+2] = z*size;
+      }
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.BufferAttribute(xyz, 3));
+    geometry.setAttribute("normal", new THREE.BufferAttribute(normals, 4, true));
+    geometry.setAttribute("color", new THREE.BufferAttribute(rgb, 3, true));
+    put(geometry);
+  }
+  // Triangles between points that have their surface's normal, so that what is round looks round.
+  function addSurfaces({ xyz, indices, normals, rgba }) {
     if (disposed) return;
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.BufferAttribute(xyz, 3));
-    geometry.setAttribute("color", new THREE.BufferAttribute(rgb, 3, true));
-    model.add(new THREE.Mesh(geometry, material));
+    geometry.setAttribute("normal", new THREE.BufferAttribute(normals, 4, true));
+    geometry.setAttribute("color", new THREE.BufferAttribute(rgba, 4, true));
+    geometry.setIndex(new THREE.BufferAttribute(indices, 1));
+    put(geometry);
+  }
+  function addEdges(xyz) {
+    if (disposed) return;
+    edgesMade = true;
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.BufferAttribute(xyz, 3));
+    outline.add(new THREE.LineSegments(geometry, ink));
   }
   async function picture(bytes, archive) {
     const bitmap = await createImageBitmap(new Blob([bytes], {type:"image/png"}));
@@ -74,35 +284,53 @@ export function createView(canvas, onReady, onError) {
   }
   function ready(saved) {
     if (disposed) return;
-    const bounds = new THREE.Box3().setFromObject(model);
+    const bounds = new THREE.Box3().setFromObject(faces);
     const sphere = bounds.getBoundingSphere(new THREE.Sphere());
     if (!(sphere.radius > 0 && Number.isFinite(sphere.radius))) return fail();
     model.scale.setScalar(1 / sphere.radius);
     model.position.copy(sphere.center).multiplyScalar(-1 / sphere.radius);
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    // The light stands still and so does the model: the shadows are drawn once.
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.shadowMap.autoUpdate = false;
+    key.shadow.mapSize.setScalar(Math.min(4096, renderer.capabilities.maxTextureSize));
+    key.shadow.bias = -0.0004;
+    key.shadow.normalBias = 0.002;
+    key.shadow.radius = 2;
+    Object.assign(key.shadow.camera, { left: -1.02, right: 1.02, top: 1.02, bottom: -1.02, near: 0.5, far: 4 });
     controls = new OrbitControls(camera, canvas);
     controls.minDistance = 0.005;
     controls.maxDistance = 75;
+    controls.minZoom = 0.02;
+    controls.maxZoom = 300;
     controls.zoomToCursor = true;
     controls.addEventListener("change", draw);
-    const key = new THREE.DirectionalLight(0xffffff, 2.3);
-    key.position.set(4, 7, 5);
-    scene.add(model, key, new THREE.HemisphereLight(0xffffff, 0xabb7c6, 1.65));
+    key.position.set(4, 7, 5).setLength(2.5);
+    scene.add(model, key, sky, lamp);
+    setShadows(shadows);
     function size() {
       const width = Math.max(1, canvas.clientWidth), height = Math.max(1, canvas.clientHeight);
       renderer.setSize(width, height, false);
-      camera.aspect = width / height;
-      camera.updateProjectionMatrix();
+      perspective.aspect = width / height;
+      orthographic.left = -width / height;
+      orthographic.right = width / height;
+      const pixels = renderer.getDrawingBufferSize(new THREE.Vector2());
+      occlusion?.setSize(pixels.x, pixels.y);
+      // Clip space is two units across.
+      rim.uniforms.pixel.value.set(2 / pixels.x, 2 / pixels.y).multiplyScalar(renderer.getPixelRatio());
       draw();
     }
     resize = new ResizeObserver(size);
     resize.observe(canvas);
     size();
     fit();
-    onReady({ fit, saved, zoomIn: () => zoom(0.8), zoomOut: () => zoom(1.25) });
+    const scheme = matchMedia("(prefers-color-scheme: dark)");
+    scheme.addEventListener("change", () => { setInk(); draw(); });
+    onReady({ fit, saved, zoomIn: () => zoom(0.8), zoomOut: () => zoom(1.25), setRepresentation, setProjection, setShadows });
   }
-  return { add, ready, picture, fail, dispose, get disposed() { return disposed; } };
+  return { add, addSurfaces, addEdges, ready, picture, fail, dispose, get disposed() { return disposed; } };
 }
 
 // Reads a file's bytes in a worker and shows it.

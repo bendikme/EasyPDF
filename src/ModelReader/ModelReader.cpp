@@ -8,7 +8,9 @@
 // Standard output is a run of messages, each an 8-byte head (kind, payload length: little-endian
 // uint32) and its payload:
 //   1 progress   uint32 per cent
-//   2 triangles  float xyz[9 n], then uint8 rgb[9 n]; Y up, near the origin
+//   2 triangles  uint32 points, uint32 corners, then float xyz[3] for each point, uint32 point for
+//                each corner, int16 normal[4] and uint8 rgba[4] for each point; Y up, near the origin
+//   5 lines      float xyz[6] for each piece of the parts' edges
 //   3 done       uint32 triangles, uint32 parts placed, uint32 bodies and files that could not be read,
 //                uint32 parts left out because the model is larger than can be drawn
 //   4 failed     uint32 reason: 1 not readable, 2 nothing to draw, 3 out of memory
@@ -31,6 +33,7 @@
 #include <cwctype>
 #include <exception>
 #include <functional>
+#include <initializer_list>
 #include <iostream>
 #include <streambuf>
 #include <memory>
@@ -42,6 +45,7 @@
 #include <vector>
 
 #include <BRepBndLib.hxx>
+#include <BRepLib_ToolTriangulatedShape.hxx>
 #include <BRepMesh_IncrementalMesh.hxx>
 #include <BRepTools.hxx>
 #include <BRep_Builder.hxx>
@@ -52,7 +56,9 @@
 #include <Message_Messenger.hxx>
 #include <Message_ProgressIndicator.hxx>
 #include <Message_ProgressScope.hxx>
+#include <NCollection_IndexedDataMap.hxx>
 #include <OSD.hxx>
+#include <Poly_PolygonOnTriangulation.hxx>
 #include <Poly_Triangulation.hxx>
 #include <Precision.hxx>
 #include <STEPCAFControl_ExternFile.hxx>
@@ -79,12 +85,11 @@
 
 namespace
 {
-constexpr uint32_t Progress = 1, Triangles = 2, Done = 3, Failed = 4;
+constexpr uint32_t Progress = 1, Triangles = 2, Done = 3, Failed = 4, Lines = 5;
 constexpr uint32_t NotReadable = 1, NothingToDraw = 2, OutOfMemory = 3;
 
-// 45 bytes each, in the graphics card's memory and once more in the viewer's.
+// About 30 bytes each, in the graphics card's memory and once more in the viewer's.
 constexpr size_t MostTriangles = 8000000;
-constexpr size_t BatchTriangles = 65536;
 
 // How the time of a large assembly divides: at these shares of it the file has been scanned, its
 // entities are in memory, its shapes are built and its triangles are made.
@@ -99,19 +104,26 @@ void Write(const void* data, size_t length)
     if (length && fwrite(data, 1, length, output) != length) ExitProcess(2);
 }
 
-void Send(uint32_t kind, const void* a, size_t aLength, const void* b = nullptr, size_t bLength = 0)
+struct Piece
+{
+    const void* data;
+    size_t length;
+};
+
+void Send(uint32_t kind, std::initializer_list<Piece> pieces)
 {
     const std::lock_guard<std::mutex> lock(writing);
-    const uint32_t head[2] = {kind, static_cast<uint32_t>(aLength + bLength)};
+    size_t length = 0;
+    for (const Piece& piece : pieces) length += piece.length;
+    const uint32_t head[2] = {kind, static_cast<uint32_t>(length)};
     Write(head, sizeof head);
-    Write(a, aLength);
-    Write(b, bLength);
-    if (kind != Triangles && fflush(output)) ExitProcess(2);
+    for (const Piece& piece : pieces) Write(piece.data, piece.length);
+    if (kind != Triangles && kind != Lines && fflush(output)) ExitProcess(2);
 }
 
 [[noreturn]] void Fail(uint32_t reason)
 {
-    Send(Failed, &reason, sizeof reason);
+    Send(Failed, {{&reason, sizeof reason}});
     std::cerr.flush();
     // Straight out: taking a large model apart node by node takes seconds, and Windows needs none.
     ExitProcess(1);
@@ -126,7 +138,7 @@ void Report(double share)
     const auto percent = static_cast<uint32_t>(std::clamp(share, 0.0, 1.0) * 100 + 1e-6);
     if (percent <= last) return;
     last = percent;
-    Send(Progress, &percent, sizeof percent);
+    Send(Progress, {{&percent, sizeof percent}});
 }
 
 /// Open CASCADE's own progress, as the stretch of ours from one share to another.
@@ -224,12 +236,21 @@ struct Surface
     Color color;
 };
 
+/// An edge as the triangles of one of its faces have it.
+struct Edge
+{
+    Handle(Poly_Triangulation) mesh;
+    Handle(Poly_PolygonOnTriangulation) polygon;
+    gp_Trsf at;
+};
+
 /// What is worked on at a time: a body, or bodies and faces that share edges. Nothing in one is in
 /// another, so they can be healed and meshed side by side.
 struct Body
 {
     TopoDS_Shape shape;
     std::vector<Surface> surfaces;
+    std::vector<Edge> edges;
     size_t triangles = 0;
     double size = 0;
 };
@@ -435,6 +456,52 @@ void Heal(Body& body)
     body.surfaces.swap(healed);
 }
 
+/// The edges a draughtsman would draw: not where a surface closes on itself, nor where one runs
+/// smoothly into the next, as a fillet does.
+void FindEdges(Body& body)
+{
+    struct Side
+    {
+        Edge edge;
+        bool reversed;
+        size_t count;
+        bool sharp;
+    };
+    NCollection_IndexedDataMap<TopoDS_Shape, Side, TopTools_ShapeMapHasher> sides;
+    const auto normal = [](const Side& side, int i)
+    {
+        gp_Dir n = side.edge.mesh->Normal(side.edge.polygon->Node(i));
+        n.Transform(side.edge.at);
+        return side.reversed ? n.Reversed() : n;
+    };
+    for (const Surface& surface : body.surfaces)
+    {
+        TopLoc_Location in;
+        const auto& mesh = BRep_Tool::Triangulation(surface.face, in);
+        if (mesh.IsNull() || !mesh->NbTriangles()) continue;
+        for (TopExp_Explorer edges(surface.face, TopAbs_EDGE); edges.More(); edges.Next())
+        {
+            const TopoDS_Edge& edge = TopoDS::Edge(edges.Current());
+            if (BRep_Tool::Degenerated(edge) || BRep_Tool::IsClosed(edge, surface.face)) continue;
+            const auto& polygon = BRep_Tool::PolygonOnTriangulation(edge, mesh, in);
+            if (polygon.IsNull() || polygon->NbNodes() < 2) continue;
+            const Side side{{mesh, polygon, in.Transformation()}, surface.face.Orientation() == TopAbs_REVERSED, 1, true};
+            if (Side* known = sides.ChangeSeek(edge))
+            {
+                if (known->count++ > 1 || !mesh->HasNormals() || !known->edge.mesh->HasNormals() || known->edge.polygon->NbNodes() != polygon->NbNodes()) continue;
+                // Smooth when the faces look the same way at both ends and in the middle.
+                known->sharp = false;
+                for (const int i : {1, (polygon->NbNodes() + 1) / 2, polygon->NbNodes()})
+                    if (normal(*known, i).Dot(normal(side, i)) < 0.996) known->sharp = true;
+            }
+            else sides.Add(edge, side);
+        }
+    }
+    body.edges.clear();
+    for (int i = 1; i <= sides.Extent(); i++)
+        if (sides(i).sharp || sides(i).count > 2) body.edges.push_back(sides(i).edge);
+}
+
 /// The body's triangles: as fine as its own size asks for, never finer than shows in the whole.
 void Mesh(Body& body, double finest, double angle)
 {
@@ -445,8 +512,11 @@ void Mesh(Body& body, double finest, double angle)
     {
         TopLoc_Location at;
         const auto& mesh = BRep_Tool::Triangulation(surface.face, at);
-        if (!mesh.IsNull()) body.triangles += mesh->NbTriangles();
+        if (mesh.IsNull()) continue;
+        body.triangles += mesh->NbTriangles();
+        BRepLib_ToolTriangulatedShape::ComputeNormals(surface.face, mesh);
     }
+    FindEdges(body);
 }
 
 size_t Total(std::vector<Part>& parts, const std::vector<Placed>& placed)
@@ -461,42 +531,102 @@ size_t Total(std::vector<Part>& parts, const std::vector<Placed>& placed)
     return total;
 }
 
+/// Gathers what is drawn into messages large enough to be worth sending.
 class Batches
 {
 public:
-    Batches() : _xyz(BatchTriangles * 9), _rgb(BatchTriangles * 9) {}
-
-    void Add(const gp_Pnt (&corners)[3], Color color)
+    /// One face where it is placed: its points, their normals and its triangles.
+    void Add(const Surface& surface, const gp_Trsf& placement)
     {
-        // Floats hold seven digits. A plant drawn at its map coordinates needs them near the origin.
-        if (!_total) _origin = corners[0];
-        for (const gp_Pnt& p : corners)
+        TopLoc_Location in;
+        const auto& mesh = BRep_Tool::Triangulation(surface.face, in);
+        if (mesh.IsNull() || !mesh->NbTriangles())
         {
-            _xyz[_used] = static_cast<float>(p.X() - _origin.X());
-            _xyz[_used + 1] = static_cast<float>(p.Z() - _origin.Z());
-            _xyz[_used + 2] = static_cast<float>(_origin.Y() - p.Y());
-            _rgb[_used] = color.r;
-            _rgb[_used + 1] = color.g;
-            _rgb[_used + 2] = color.b;
-            _used += 3;
+            _bare++;
+            return;
         }
-        _total++;
-        if (_used == _xyz.size()) Flush();
+        if (_xyz.size() / 3 + mesh->NbNodes() > BatchPoints) FlushTriangles();
+        const gp_Trsf at = placement * in.Transformation();
+        const bool reversed = surface.face.Orientation() == TopAbs_REVERSED, mirrored = at.IsNegative();
+        const auto first = static_cast<uint32_t>(_xyz.size() / 3);
+        for (int i = 1; i <= mesh->NbNodes(); i++)
+        {
+            Put(_xyz, mesh->Node(i).Transformed(at));
+            gp_Dir normal = mesh->HasNormals() ? mesh->Normal(i) : gp_Dir(0, 0, 1);
+            normal.Transform(at);
+            const double sign = reversed ? -32767 : 32767;
+            for (const double n : {normal.X(), normal.Z(), -normal.Y(), 0.0}) _normals.push_back(static_cast<int16_t>(std::lround(n * sign)));
+            for (const uint8_t c : {surface.color.r, surface.color.g, surface.color.b, uint8_t(255)}) _rgba.push_back(c);
+        }
+        for (int i = 1; i <= mesh->NbTriangles(); i++)
+        {
+            int p, q, r;
+            mesh->Triangle(i).Get(p, q, r);
+            if (reversed != mirrored) std::swap(q, r);
+            for (const int corner : {p, q, r}) _indices.push_back(first + corner - 1);
+        }
+        _triangles += mesh->NbTriangles();
+    }
+
+    void Add(const Edge& edge, const gp_Trsf& placement)
+    {
+        const gp_Trsf at = placement * edge.at;
+        const auto& nodes = edge.polygon->Nodes();
+        if (_lines.size() / 3 + 2 * nodes.Length() > BatchPoints) FlushLines();
+        gp_Pnt last = edge.mesh->Node(nodes.First()).Transformed(at);
+        for (int i = nodes.Lower() + 1; i <= nodes.Upper(); i++)
+        {
+            const gp_Pnt next = edge.mesh->Node(nodes(i)).Transformed(at);
+            Put(_lines, last);
+            Put(_lines, next);
+            last = next;
+        }
     }
 
     void Flush()
     {
-        if (_used) Send(Triangles, _xyz.data(), _used * sizeof(float), _rgb.data(), _used);
-        _used = 0;
+        FlushTriangles();
+        FlushLines();
     }
 
-    uint32_t Total() const { return _total; }
+    uint32_t TriangleCount() const { return _triangles; }
+    uint32_t BareCount() const { return _bare; }
 
 private:
-    std::vector<float> _xyz;
-    std::vector<uint8_t> _rgb;
-    size_t _used = 0;
-    uint32_t _total = 0;
+    static constexpr size_t BatchPoints = 131072;
+
+    void Put(std::vector<float>& to, const gp_Pnt& p)
+    {
+        // Floats hold seven digits. A plant drawn at its map coordinates needs them near the origin.
+        if (!_hasOrigin) _origin = p;
+        _hasOrigin = true;
+        for (const double v : {p.X() - _origin.X(), p.Z() - _origin.Z(), _origin.Y() - p.Y()}) to.push_back(static_cast<float>(v));
+    }
+
+    void FlushTriangles()
+    {
+        if (_indices.empty()) return;
+        const uint32_t counts[2] = {static_cast<uint32_t>(_xyz.size() / 3), static_cast<uint32_t>(_indices.size())};
+        Send(Triangles, {{counts, sizeof counts}, {_xyz.data(), _xyz.size() * 4}, {_indices.data(), _indices.size() * 4},
+                         {_normals.data(), _normals.size() * 2}, {_rgba.data(), _rgba.size()}});
+        _xyz.clear();
+        _indices.clear();
+        _normals.clear();
+        _rgba.clear();
+    }
+
+    void FlushLines()
+    {
+        if (!_lines.empty()) Send(Lines, {{_lines.data(), _lines.size() * 4}});
+        _lines.clear();
+    }
+
+    std::vector<float> _xyz, _lines;
+    std::vector<uint32_t> _indices;
+    std::vector<int16_t> _normals;
+    std::vector<uint8_t> _rgba;
+    uint32_t _triangles = 0, _bare = 0;
+    bool _hasOrigin = false;
     gp_Pnt _origin;
 };
 
@@ -655,38 +785,19 @@ void Run(const std::wstring& path)
     }
 
     Batches batches;
-    uint32_t bare = 0;
-    const auto place = [&](const Surface& surface, const gp_Trsf& placement, bool mirrored)
-    {
-        TopLoc_Location in;
-        const auto& mesh = BRep_Tool::Triangulation(surface.face, in);
-        if (mesh.IsNull() || !mesh->NbTriangles())
-        {
-            bare++;
-            return;
-        }
-        const gp_Trsf at = placement * in.Transformation();
-        const bool turned = (surface.face.Orientation() == TopAbs_REVERSED) != mirrored;
-        for (int i = 1; i <= mesh->NbTriangles(); i++)
-        {
-            int a, b, c;
-            mesh->Triangle(i).Get(a, b, c);
-            if (turned) std::swap(b, c);
-            batches.Add({mesh->Node(a).Transformed(at), mesh->Node(b).Transformed(at), mesh->Node(c).Transformed(at)}, surface.color);
-        }
-    };
     for (const Placed& p : placed)
         for (const Body& body : parts[p.part].bodies)
         {
             if (!body.triangles && !body.surfaces.empty()) unread++;
-            for (const Surface& surface : body.surfaces) place(surface, p.at, p.at.IsNegative());
+            for (const Surface& surface : body.surfaces) batches.Add(surface, p.at);
+            for (const Edge& edge : body.edges) batches.Add(edge, p.at);
         }
     batches.Flush();
-    if (!batches.Total()) Fail(NothingToDraw);
-    const uint32_t done[4] = {batches.Total(), static_cast<uint32_t>(placed.size()), unread, leftOut};
-    Send(Done, done, sizeof done);
+    if (!batches.TriangleCount()) Fail(NothingToDraw);
+    const uint32_t done[4] = {batches.TriangleCount(), static_cast<uint32_t>(placed.size()), unread, leftOut};
+    Send(Done, {{done, sizeof done}});
     Trace("Sent");
-    std::cerr << parts.size() << " parts placed " << placed.size() << " times, " << batches.Total() << " triangles, " << bare << " faces without, "
+    std::cerr << parts.size() << " parts placed " << placed.size() << " times, " << batches.TriangleCount() << " triangles, " << batches.BareCount() << " faces without, "
               << unread << " bodies or files unread, " << leftOut << " parts left out\n";
 }
 } // namespace
