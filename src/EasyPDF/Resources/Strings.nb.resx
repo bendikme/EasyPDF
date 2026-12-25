@@ -487,6 +487,18 @@ Detaljene står i {1}.</value>
   <data name="Model_Shadows" xml:space="preserve">
     <value>Skygger</value>
   </data>
+  <data name="Model_PartClear" xml:space="preserve">
+    <value>Gjør gjennomsiktig</value>
+  </data>
+  <data name="Model_PartSolid" xml:space="preserve">
+    <value>Gjør ugjennomsiktig</value>
+  </data>
+  <data name="Model_PartHide" xml:space="preserve">
+    <value>Skjul</value>
+  </data>
+  <data name="Model_PartsShowAll" xml:space="preserve">
+    <value>Vis alt igjen</value>
+  </data>
   <data name="Model_Hint" xml:space="preserve">
     <value>Dra for å snu, dra med høyre knapp for å flytte, rull for å zoome</value>
   </data>

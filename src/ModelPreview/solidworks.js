@@ -110,6 +110,10 @@ function instances(xml) {
   return { parts, missing, unresolved, configuration:config?.swName?.slice(0,100) };
 }
 
+// An instance is "name-1@parent/name-2@parent": the parent of each is the one before it. A part saved
+// inside its assembly has a longer name in one place than in another, so the parents are left out.
+const plain = path => path.split("/").map(name => name.replace(/(-[0-9]+)@.*$/,"$1")).join("/");
+
 // The six descriptors must agree. The same marker is also used by unrelated records.
 const descriptors = [[4,8],[12,100],[12,100],[4,8],[4,8],[1,8]];
 function table(v, pos, end) {
@@ -185,7 +189,7 @@ function string(b,i) {
 // Older saves interleave instance paths and local-space strips in DisplayLists.
 // Repeated placements of the same model/configuration may share one mesh.
 function displayLists(bytes,parts) {
-  const paths = new Map(parts.map(p => [p.path,p]));
+  const paths = new Map(parts.map(p => [plain(p.path),p]));
   const shared = new Map(), ambiguous = new Set();
   let active, start=0;
   function finish(end) {
@@ -202,7 +206,7 @@ function displayLists(bytes,parts) {
     try { name = string(bytes,i); } catch { continue; }
     if (!name.value.includes("@") || !/-\d+@/.test(name.value)) continue;
     finish(i);
-    active = paths.get(name.value);
+    active = paths.get(plain(name.value));
     start = name.end;
     i = start-1;
   }
@@ -217,7 +221,8 @@ async function chunks(read, dir, parts) {
   const names = new Map(), ids = new Map(), groups = new Map();
   let seq, pos=12;
   for (let i=0; i<count; i++) {
-    while (pos<dir.length && (!marker(dir,pos) || (i && word(v,pos-4)!==seq))) pos++;
+    // Entries are numbered as they were made. Components deleted since leave gaps.
+    while (pos<dir.length && (!marker(dir,pos) || (i && !(word(v,pos-4)>=seq && word(v,pos-4)-seq < 1000000 && string(dir,pos).value.includes("@"))))) pos++;
     check(pos<dir.length);
     seq = word(v,pos-4)+1;
     const name = string(dir,pos);
@@ -226,7 +231,7 @@ async function chunks(read, dir, parts) {
     for (let j=0; j<4 && !marker(dir,pos); j++) pos+=8;
     const chunk = string(dir,pos);
     const entry = { alias, id, index:word(v,chunk.end), chunk:chunk.value };
-    names.set(name.value,entry); ids.set(id,entry);
+    names.set(plain(name.value),entry); ids.set(id,entry);
     pos = chunk.end+4;
     if (entry.chunk) {
       if (!groups.has(entry.chunk)) groups.set(entry.chunk,new Map());
@@ -252,7 +257,7 @@ async function chunks(read, dir, parts) {
     });
   }
   for (const part of parts) {
-    let entry = names.get(part.path);
+    let entry = names.get(plain(part.path));
     for (let j=0; j<32 && entry && !entry.chunk; j++) entry = ids.get(entry.alias);
     part.geometry = entry?.geometry;
   }

@@ -8,10 +8,12 @@
 // Standard output is a run of messages, each an 8-byte head (kind, payload length: little-endian
 // uint32) and its payload:
 //   1 progress   uint32 per cent
-//   2 triangles  uint32 points, uint32 corners, then float xyz[3] for each point, uint32 point for
+//   2 triangles  uint32 points, uint32 corners, uint32 parts, then float xyz[3] for each point, uint32 point for
 //                each corner, int16 normal[4] and uint8 rgba[4] for each point; Y up, near the origin.
-//                All of a message can be seen through (every a is below 255) or none of it
-//   5 lines      float xyz[6] for each piece of the parts' edges
+//                All of a message can be seen through (every a is below 255) or none of it.
+//                Last, uint32 part and uint32 first corner for each part in it
+//   5 lines      uint32 points, uint32 parts, then float xyz[3] for each point, two and two a piece of
+//                the parts' edges, and uint32 part and uint32 first point for each part in it
 //   3 done       uint32 triangles, uint32 parts placed, uint32 bodies and files that could not be read,
 //                uint32 parts left out because the model is larger than can be drawn
 //   4 failed     uint32 reason: 1 not readable, 2 nothing to draw, 3 out of memory

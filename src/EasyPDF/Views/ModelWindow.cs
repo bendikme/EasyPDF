@@ -99,6 +99,7 @@ internal sealed class ModelWindow : Window
                 },
                 projections = new { title = Strings.Model_Projection, perspective = Strings.Model_Perspective, orthographic = Strings.Model_Orthographic },
                 shadows = Strings.Model_Shadows,
+                parts = new { clear = Strings.Model_PartClear, solid = Strings.Model_PartSolid, hidden = Strings.Model_PartHide, all = Strings.Model_PartsShowAll },
             };
             if (ModelReader.Reads(FilePath))
             {

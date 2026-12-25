@@ -27,6 +27,9 @@
   svg .face { fill: light-dark(#9fb6cf,#5f7c9c) }
   svg .side { fill: light-dark(#7793b1,#46607e) }
   svg .far { stroke-opacity: .45 }
+  #part { position: fixed; margin: 0; padding: 4px; min-width: 180px; border: 1px solid var(--line); border-radius: 8px; background: var(--bar); color: inherit; box-shadow: 0 6px 20px #0003 }
+  #part button { display: block; width: 100%; border-color: transparent; border-radius: 5px; background: none; text-align: left }
+  #part button:hover, #part button:focus-visible { background: var(--hover) }
   select, ::picker(select) { appearance: base-select }
   select, option, selectedcontent, #shadows { display: inline-flex; align-items: center; gap: 8px }
   select::picker-icon { font-size: 9px; opacity: .7 }
@@ -57,5 +60,11 @@
     <button id="home"></button>
   </div>
 </footer>
+<div id="part" role="menu" popover>
+  <button role="menuitem" value="clear"></button>
+  <button role="menuitem" value="solid"></button>
+  <button role="menuitem" value="hidden"></button>
+  <button role="menuitem" value="all"></button>
+</div>
 <script type="module" src="./desktop.js"></script>
 </html>

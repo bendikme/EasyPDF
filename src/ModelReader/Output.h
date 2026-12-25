@@ -89,18 +89,29 @@ struct Point
 class Batches
 {
 public:
+    /// Whose all that follows is: the parts are counted from 0.
+    void Part(size_t part) { _part = static_cast<uint32_t>(part); }
+
     /// Room for a piece of surface of so many points. Its corners count from the first of them.
     void Begin(size_t points, bool seeThrough);
     void Add(const Point& point, const Point& normal, Color color);
-    void Corner(uint32_t point) { _now->indices.push_back(_now->first + point); }
+    void Corner(uint32_t point)
+    {
+        Mark(_now->parts, _now->indices.size());
+        _now->indices.push_back(_now->first + point);
+    }
     void Line(const Point& from, const Point& to);
     void Flush();
 
     uint32_t TriangleCount() const { return static_cast<uint32_t>(_sent + (_solid.indices.size() + _clear.indices.size()) / 3); }
 
 private:
+    /// A part's number and where in the message it starts, for each part in it.
+    using Starts = std::vector<uint32_t>;
+
     struct Batch
     {
+        Starts parts;
         std::vector<float> xyz;
         std::vector<uint32_t> indices;
         std::vector<int16_t> normals;
@@ -108,6 +119,10 @@ private:
         uint32_t first = 0;
     };
 
+    void Mark(Starts& parts, size_t at) const
+    {
+        if (parts.empty() || parts[parts.size() - 2] != _part) parts.insert(parts.end(), {_part, static_cast<uint32_t>(at)});
+    }
     void Put(std::vector<float>& to, const Point& p);
     void FlushTriangles(Batch& batch);
     void FlushLines();
@@ -115,6 +130,8 @@ private:
     Batch _solid, _clear;
     Batch* _now = &_solid;
     std::vector<float> _lines;
+    Starts _lineParts;
+    uint32_t _part = 0;
     size_t _sent = 0;
     bool _hasOrigin = false;
     Point _origin{};

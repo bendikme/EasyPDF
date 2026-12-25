@@ -2,11 +2,14 @@
 // UI thread's work proportional to the number of batches even in large assemblies.
 const batchSize = 65536;
 let xyz, rgb, used = 0, total = 0;
+// Whose the triangles are: a part's number and its first corner in the batch, for each part in it.
+let part = 0, parts = [];
 
 function flush() {
   if (!used) return;
-  postMessage({ xyz: xyz.subarray(0, used), rgb: rgb.subarray(0, used) }, [xyz.buffer, rgb.buffer]);
+  postMessage({ xyz: xyz.subarray(0, used), rgb: rgb.subarray(0, used), parts: Uint32Array.from(parts) }, [xyz.buffer, rgb.buffer]);
   used = 0;
+  parts = [];
 }
 
 function append(points, indices, stride, matrix, color) {
@@ -17,6 +20,7 @@ function append(points, indices, stride, matrix, color) {
       xyz = new Float32Array(batchSize * 9);
       rgb = new Uint8Array(xyz.length);
     }
+    if (parts.at(-2) !== part) parts.push(part, used / 3);
     const i = index * stride;
     const x = points[i], y = points[i+1], z = points[i+2];
     if (matrix) {
@@ -38,13 +42,14 @@ async function readIfc(bytes) {
   const id = api.OpenModel(bytes, { COORDINATE_TO_ORIGIN: true });
   if (id < 0) throw Error("Invalid IFC");
   api.StreamAllMeshes(id, mesh => {
+    part++;
     for (let i = 0; i < mesh.geometries.size(); i++) {
-      const part = mesh.geometries.get(i);
-      const geometry = api.GetGeometry(id, part.geometryExpressID);
+      const placed = mesh.geometries.get(i);
+      const geometry = api.GetGeometry(id, placed.geometryExpressID);
       try {
         const vertices = api.GetVertexArray(geometry.GetVertexData(), geometry.GetVertexDataSize());
         const indices = api.GetIndexArray(geometry.GetIndexData(), geometry.GetIndexDataSize());
-        append(vertices, indices, 6, part.flatTransformation, [part.color.x, part.color.y, part.color.z]);
+        append(vertices, indices, 6, placed.flatTransformation, [placed.color.x, placed.color.y, placed.color.z]);
       } finally {
         geometry.delete();
       }
@@ -59,8 +64,10 @@ async function readCad(bytes, ext) {
   const fn = { step: "ReadStepFile", stp: "ReadStepFile", iges: "ReadIgesFile", igs: "ReadIgesFile", brep: "ReadBrepFile" }[ext];
   const result = api[fn](bytes, null);
   if (!result.success) throw Error("Invalid model");
-  for (const mesh of result.meshes)
+  for (const mesh of result.meshes) {
     append(mesh.attributes.position.array, mesh.index.array, 3, null, mesh.color);
+    part++;
+  }
 }
 
 self.onmessage = async ({ data: { bytes, ext, archive } }) => {
@@ -71,8 +78,10 @@ self.onmessage = async ({ data: { bytes, ext, archive } }) => {
       // archive: a Pack and Go .zip the user chose for this assembly (PROJ-570).
       const result = await SolidWorksPreview.readSolidWorks(bytes, ext, { archive });
       if (result.picture) return postMessage({ picture:result.picture, archive:result.archive }, [result.picture.buffer]);
-      for (const { geometry, matrix } of result.parts)
+      for (const { geometry, matrix } of result.parts) {
         append(geometry.points, geometry.indices, 3, matrix);
+        part++;
+      }
       saved = { missing:result.missing, configuration:result.configuration, resolved:result.resolved,
         unresolved:result.unresolved, archive:result.archive };
     } else if (ext === "ifc") await readIfc(bytes);

@@ -176,6 +176,7 @@ void Batches::Add(const Point& point, const Point& normal, Color color)
 void Batches::Line(const Point& from, const Point& to)
 {
     if (_lines.size() / 3 + 2 > BatchPoints) FlushLines();
+    Mark(_lineParts, _lines.size() / 3);
     Put(_lines, from);
     Put(_lines, to);
 }
@@ -199,19 +200,22 @@ void Batches::FlushTriangles(Batch& batch)
 {
     if (!batch.indices.empty())
     {
-        const uint32_t counts[2] = {static_cast<uint32_t>(batch.xyz.size() / 3), static_cast<uint32_t>(batch.indices.size())};
+        const uint32_t counts[3] = {static_cast<uint32_t>(batch.xyz.size() / 3), static_cast<uint32_t>(batch.indices.size()), static_cast<uint32_t>(batch.parts.size() / 2)};
         Send(Triangles, {{counts, sizeof counts}, {batch.xyz.data(), batch.xyz.size() * 4}, {batch.indices.data(), batch.indices.size() * 4},
-                         {batch.normals.data(), batch.normals.size() * 2}, {batch.rgba.data(), batch.rgba.size()}});
+                         {batch.normals.data(), batch.normals.size() * 2}, {batch.rgba.data(), batch.rgba.size()}, {batch.parts.data(), batch.parts.size() * 4}});
     }
     _sent += batch.indices.size() / 3;
     batch.xyz.clear();
     batch.indices.clear();
     batch.normals.clear();
     batch.rgba.clear();
+    batch.parts.clear();
 }
 
 void Batches::FlushLines()
 {
-    if (!_lines.empty()) Send(Lines, {{_lines.data(), _lines.size() * 4}});
+    const uint32_t counts[2] = {static_cast<uint32_t>(_lines.size() / 3), static_cast<uint32_t>(_lineParts.size() / 2)};
+    if (!_lines.empty()) Send(Lines, {{counts, sizeof counts}, {_lines.data(), _lines.size() * 4}, {_lineParts.data(), _lineParts.size() * 4}});
     _lines.clear();
+    _lineParts.clear();
 }

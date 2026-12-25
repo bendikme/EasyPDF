@@ -567,6 +567,7 @@ void Run(const std::wstring& path, const std::wstring& extension)
     for (const Placed& p : placed)
         for (const Body& body : parts[p.part].bodies)
         {
+            batches.Part(&p - placed.data());
             if (!body.triangles && !body.surfaces.empty()) unread++;
             for (const Surface& surface : body.surfaces) bare += !Draw(batches, surface, p.at);
             for (const Edge& edge : body.edges) Draw(batches, edge, p.at);

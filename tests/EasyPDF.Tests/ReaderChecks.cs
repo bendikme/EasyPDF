@@ -24,7 +24,7 @@ internal static class ReaderChecks
     ];
 
     private sealed record Read(ModelReader.Kind End, ModelReader.Failure Reason, int Unread, int LeftOut,
-        Dictionary<int, int> Colors, float[] Size, List<int> Progress, int Edges, Dictionary<int, int> Clear)
+        Dictionary<int, int> Colors, float[] Size, List<int> Progress, int Edges, Dictionary<int, int> Clear, HashSet<int> Parts)
     {
         public int Triangles => Colors.Values.Sum();
     }
@@ -34,6 +34,7 @@ internal static class ReaderChecks
         using var reader = ModelReader.Start(path);
         var colors = new Dictionary<int, int>();
         var clear = new Dictionary<int, int>();
+        var parts = new HashSet<int>();
         var progress = new List<int>();
         var edges = 0;
         float[] low = [float.MaxValue, float.MaxValue, float.MaxValue], high = [float.MinValue, float.MinValue, float.MinValue];
@@ -46,29 +47,30 @@ internal static class ReaderChecks
                     progress.Add(message.Percent);
                     break;
                 case ModelReader.Kind.Triangles:
-                    Take(message.Data.Span, colors, clear, low, high);
+                    Take(message.Data.Span, colors, clear, parts, low, high);
                     break;
                 case ModelReader.Kind.Lines:
-                    edges += message.Data.Length / 24;
+                    edges += Edges(message.Data.Span, parts);
                     break;
                 case ModelReader.Kind.Failed:
-                    return new Read(message.Kind, message.Reason, 0, 0, colors, [], progress, edges, clear);
+                    return new Read(message.Kind, message.Reason, 0, 0, colors, [], progress, edges, clear, parts);
                 default:
-                    return new Read(message.Kind, default, message.Unread, message.LeftOut, colors, [.. high.Zip(low, (h, l) => h - l)], progress, edges, clear);
+                    return new Read(message.Kind, default, message.Unread, message.LeftOut, colors, [.. high.Zip(low, (h, l) => h - l)], progress, edges, clear, parts);
             }
         }
     }), 30000);
 
     /// <summary>Counts a message's triangles by colour, and those that can be seen through by how solid they are as well.</summary>
-    private static void Take(ReadOnlySpan<byte> data, Dictionary<int, int> colors, Dictionary<int, int> clear, float[] low, float[] high)
+    private static void Take(ReadOnlySpan<byte> data, Dictionary<int, int> colors, Dictionary<int, int> clear, HashSet<int> parts, float[] low, float[] high)
     {
-        var counts = MemoryMarshal.Cast<byte, int>(data[..8]);
-        int points = counts[0], corners = counts[1];
-        Equal(data.Length, 8 + (points * 24) + (corners * 4), "a whole message");
-        var xyz = MemoryMarshal.Cast<byte, float>(data.Slice(8, points * 12));
-        var indices = MemoryMarshal.Cast<byte, int>(data.Slice(8 + (points * 12), corners * 4));
-        var normals = MemoryMarshal.Cast<byte, short>(data.Slice(8 + (points * 12) + (corners * 4), points * 8));
-        var rgba = data[^(points * 4)..];
+        var counts = MemoryMarshal.Cast<byte, int>(data[..12]);
+        int points = counts[0], corners = counts[1], starts = counts[2];
+        Equal(data.Length, 12 + (points * 24) + (corners * 4) + (starts * 8), "a whole message");
+        var xyz = MemoryMarshal.Cast<byte, float>(data.Slice(12, points * 12));
+        var indices = MemoryMarshal.Cast<byte, int>(data.Slice(12 + (points * 12), corners * 4));
+        var normals = MemoryMarshal.Cast<byte, short>(data.Slice(12 + (points * 12) + (corners * 4), points * 8));
+        var rgba = data.Slice(data.Length - (starts * 8) - (points * 4), points * 4);
+        Parts(data[^(starts * 8)..], corners, 3, parts);
         for (var i = 0; i < xyz.Length; i++)
         {
             low[i % 3] = Math.Min(low[i % 3], xyz[i]);
@@ -91,6 +93,27 @@ internal static class ReaderChecks
         }
     }
 
+    private static int Edges(ReadOnlySpan<byte> data, HashSet<int> parts)
+    {
+        var counts = MemoryMarshal.Cast<byte, int>(data[..8]);
+        Equal(data.Length, 8 + (counts[0] * 12) + (counts[1] * 8), "a whole message of edges");
+        Parts(data[^(counts[1] * 8)..], counts[0], 2, []);
+
+        return counts[0] / 2;
+    }
+
+    /// <summary>Each part starts after the one before it, at a whole triangle or line, the first at the beginning.</summary>
+    private static void Parts(ReadOnlySpan<byte> data, int end, int whole, HashSet<int> parts)
+    {
+        var starts = MemoryMarshal.Cast<byte, int>(data);
+        Equal(starts[1], 0, "the first part starts the message");
+        for (var i = 0; i < starts.Length; i += 2)
+        {
+            Check(starts[i + 1] % whole == 0 && starts[i + 1] < (i + 3 < starts.Length ? starts[i + 3] : end), "parts one after the other");
+            parts.Add(starts[i]);
+        }
+    }
+
     private static void IsTheModel(Read read, string what)
     {
         Equal(read.End, ModelReader.Kind.Done, what);
@@ -106,6 +129,7 @@ internal static class ReaderChecks
         var read = Model(Fixture("model.step"));
         IsTheModel(read, "a STEP assembly");
         Equal(read.Colors.Count, 2, "its colours");
+        Equal(string.Join(" ", read.Parts.Order()), "0 1 2", "three parts, each where it is placed one of its own");
         Equal(read.Colors.GetValueOrDefault(0xFF0000), 24, "twelve triangles for each red box");
         Check(read.Colors.GetValueOrDefault(0x00FF00) > 40, "and a round green cylinder");
         // Twelve edges for each box and two circles: not the seam down the cylinder's side.

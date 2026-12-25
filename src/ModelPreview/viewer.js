@@ -29,6 +29,11 @@ export function createView(canvas, onReady, onError) {
   const glass = solid.clone();
   glass.transparent = true;
   glass.depthWrite = false;
+  // What the user asked to see through, whatever it is made of.
+  const veil = glass.clone();
+  veil.opacity = 0.2;
+  // The part the menu is about.
+  const marker = new THREE.MeshBasicMaterial({ color: 0x1f9d5b, transparent: true, opacity: 0.45, depthWrite: false, side: THREE.DoubleSide });
   // Hides what is behind it and is not seen itself.
   const mask = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide,
     polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
@@ -67,7 +72,7 @@ export function createView(canvas, onReady, onError) {
     controls?.dispose();
     dropOcclusion();
     for (const part of [...faces.children, ...outline.children]) part.geometry.dispose();
-    for (const material of [solid, glass, mask, mesh, ink, rim]) material.dispose();
+    for (const material of [solid, glass, veil, marker, mask, mesh, ink, rim]) material.dispose();
     key.dispose();
     renderer?.dispose();
     renderer?.forceContextLoss();
@@ -243,22 +248,34 @@ export function createView(canvas, onReady, onError) {
   async function makeEdges() {
     if (edgesMade) return;
     edgesMade = true;
-    for (const part of [...faces.children]) {
+    for (const batch of faces.children.filter(part => part.userData.parts)) {
       await new Promise(resolve => setTimeout(resolve));
       if (disposed) return;
-      outline.add(new THREE.LineSegments(new THREE.EdgesGeometry(part.geometry, 25), ink));
+      // Part by part, so that a hidden one takes its edges along. Its triangles are loose here, and
+      // what they are does not depend on the index, which changes with what is shown.
+      const { xyz, parts } = { xyz: batch.geometry.attributes.position.array, parts: batch.userData.parts };
+      const pieces = [], starts = [];
+      let length = 0;
+      for (let i = 0; i < parts.length; i += 2) {
+        const loose = new THREE.BufferGeometry();
+        loose.setAttribute("position", new THREE.BufferAttribute(xyz.subarray(parts[i+1] * 3, (parts[i+3] ?? xyz.length / 3) * 3), 3));
+        const edges = new THREE.EdgesGeometry(loose, 25).attributes.position.array;
+        if (!edges.length) continue;
+        starts.push(parts[i], length / 3);
+        pieces.push(edges);
+        length += edges.length;
+      }
+      const all = new Float32Array(length);
+      length = 0;
+      for (const piece of pieces) { all.set(piece, length); length += piece.length; }
+      putEdges(all, starts);
       measureEdges();
       draw();
     }
   }
   function setRepresentation(name) {
     representation = representations.includes(name) ? name : "surface";
-    const material = representation === "triangles" ? mesh : representation === "hidden" ? mask : solid;
-    for (const part of faces.children) {
-      const { clear } = part.userData;
-      part.material = clear && material === solid ? glass : material;
-      part.visible = !clear || representation !== "hidden";
-    }
+    for (const part of faces.children) dress(part);
     faces.visible = representation !== "wireframe";
     outline.visible = representation !== "surface" && representation !== "triangles";
     if (outline.visible) makeEdges();
@@ -267,6 +284,12 @@ export function createView(canvas, onReady, onError) {
       for (const part of faces.children) if (!part.userData.clear) rims.add(new THREE.Mesh(part.geometry, rim));
     setInk();
     draw();
+  }
+  function dress(part) {
+    const { clear, asked } = part.userData;
+    const material = representation === "triangles" ? mesh : representation === "hidden" ? mask : solid;
+    part.material = clear && material === solid ? asked ? veil : glass : material;
+    part.visible = !clear || representation !== "hidden";
   }
   function setShadows(on) {
     shadows = on;
@@ -281,16 +304,160 @@ export function createView(canvas, onReady, onError) {
 
   // ---------------------------------------------------------------- the model
 
-  function put(geometry, clear = false) {
-    const part = new THREE.Mesh(geometry, clear ? glass : solid);
-    part.userData.clear = clear;
+  // Where each part's corners and edges are: part number → [{ of, start, count }].
+  const cornersOf = new Map(), edgesOf = new Map();
+  function note(map, of, parts, end) {
+    for (let i = 0; i < parts.length; i += 2) {
+      const range = { of, start: parts[i+1], count: (parts[i+3] ?? end) - parts[i+1] };
+      const known = map.get(parts[i]);
+      if (known) known.push(range); else map.set(parts[i], [range]);
+    }
+  }
+  function put(geometry, parts, clear = false) {
+    const part = shape(geometry, clear);
+    part.userData.parts = parts;
+    note(cornersOf, part, parts, geometry.index.count);
+  }
+  function shape(geometry, clear, asked = false) {
+    const part = new THREE.Mesh(geometry);
+    Object.assign(part.userData, { clear, asked });
     part.renderOrder = clear ? 2 : 0;
     part.receiveShadow = true;
     part.castShadow = !clear;
+    dress(part);
     faces.add(part);
+    return part;
   }
+  function putEdges(xyz, parts) {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.BufferAttribute(xyz, 3));
+    const lines = new THREE.LineSegments(geometry, ink);
+    outline.add(lines);
+    note(edgesOf, lines, parts, xyz.length / 3);
+    for (let i = 0; i < parts.length; i += 2) if (changed.get(parts[i])?.how === "hidden") showEdges(parts[i], false);
+  }
+
+  // ---------------------------------------------------------------- one part at a time
+
+  // Parts shown other than the file says: number → { how, corners taken out, what stands in }.
+  const changed = new Map();
+  let marked = [];
+
+  // A part's triangles as a mesh of their own, on the points it has already.
+  function borrow(range, indices) {
+    const geometry = new THREE.BufferGeometry();
+    for (const [name, attribute] of Object.entries(range.of.geometry.attributes)) geometry.setAttribute(name, attribute);
+    geometry.setIndex(new THREE.BufferAttribute(indices, 1));
+    geometry.boundingSphere = range.of.geometry.boundingSphere;
+    return geometry;
+  }
+  function giveBack(part) {
+    part.removeFromParent();
+    // The points are still the batch's: only the corners go.
+    for (const name of Object.keys(part.geometry.attributes)) part.geometry.deleteAttribute(name);
+    part.geometry.dispose();
+  }
+  function cornersAt(range) {
+    return range.of.geometry.index.array.slice(range.start, range.start + range.count);
+  }
+  function write(range, corners) {
+    const { index } = range.of.geometry;
+    // With every corner in one point a triangle is not drawn, not hit and casts no shadow.
+    if (corners) index.array.set(corners, range.start);
+    else index.array.fill(index.array[range.start], range.start, range.start + range.count);
+    index.addUpdateRange(range.start, range.count);
+    index.needsUpdate = true;
+  }
+  function showEdges(id, on) {
+    for (const range of edgesOf.get(id) ?? []) {
+      const { position } = range.of.geometry.attributes, from = range.start * 3, to = from + range.count * 3;
+      if (on) {
+        if (!range.kept) continue;
+        position.array.set(range.kept, from);
+        range.kept = null;
+      } else {
+        if (range.kept) continue;
+        range.kept = position.array.slice(from, to);
+        for (let i = from; i < to; i++) position.array[i] = range.kept[i % 3];
+      }
+      position.addUpdateRange(from, to - from);
+      position.needsUpdate = true;
+    }
+  }
+  // how: "hidden", "clear", "solid", or nothing for as the file has it.
+  function setPart(id, how) {
+    mark(null);
+    const now = changed.get(id);
+    if (now) {
+      now.taken.forEach(([range, corners]) => write(range, corners));
+      now.instead.forEach(giveBack);
+      showEdges(id, true);
+      changed.delete(id);
+    }
+    if (how && cornersOf.has(id)) {
+      const taken = cornersOf.get(id).map(range => [range, cornersAt(range)]);
+      const instead = how === "hidden" ? [] : taken.map(([range, corners]) => {
+        const part = shape(borrow(range, corners), how === "clear", true);
+        part.userData.id = id;
+        return part;
+      });
+      for (const [range] of taken) write(range, null);
+      if (how === "hidden") showEdges(id, false);
+      changed.set(id, { how, taken, instead });
+    }
+    renderer.shadowMap.needsUpdate = true;
+    draw();
+  }
+  function showAll() {
+    for (const id of [...changed.keys()]) setPart(id);
+  }
+  function isClear(id) {
+    const how = changed.get(id)?.how;
+    return how ? how === "clear" : (cornersOf.get(id) ?? []).every(range => range.of.userData.clear);
+  }
+  // The part under a point of the canvas, in CSS pixels. Of what is only lines, by its surfaces all the same.
+  function partAt(x, y) {
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2(x / canvas.clientWidth * 2 - 1, 1 - y / canvas.clientHeight * 2), camera);
+    let nearest = null;
+    for (const part of faces.children) {
+      if (part.userData.mark) continue;
+      const { material } = part;
+      part.material = solid;
+      const [hit] = ray.intersectObject(part, false);
+      part.material = material;
+      if (hit && (!nearest || hit.distance < nearest.distance)) nearest = hit;
+    }
+    if (!nearest) return null;
+    const { id, parts } = nearest.object.userData;
+    if (id !== undefined) return id;
+    // The last part that starts at or before the corner.
+    let low = 0, high = parts.length / 2 - 1;
+    while (low < high) {
+      const middle = (low + high + 1) >> 1;
+      if (parts[middle*2+1] <= nearest.faceIndex * 3) low = middle; else high = middle - 1;
+    }
+    return parts[low*2];
+  }
+  function mark(id) {
+    marked.forEach(giveBack);
+    marked = [];
+    if (id === null) return draw();
+    const now = changed.get(id);
+    for (const range of cornersOf.get(id) ?? []) {
+      const part = new THREE.Mesh(borrow(range, now?.taken.find(([taken]) => taken === range)[1] ?? cornersAt(range)), marker);
+      Object.assign(part.userData, { clear: true, mark: true });
+      part.renderOrder = 3;
+      model.add(part);
+      marked.push(part);
+    }
+    draw();
+  }
+
+  // ---------------------------------------------------------------- what comes in
+
   // Loose triangles: three points each, that share nothing. Every one is flat.
-  function add(xyz, rgb) {
+  function add(xyz, rgb, parts = [0, 0]) {
     if (disposed) return;
     const normals = new Int16Array(xyz.length / 3 * 4);
     for (let i = 0, n = 0; i < xyz.length; i += 9) {
@@ -306,10 +473,11 @@ export function createView(canvas, onReady, onError) {
     geometry.setAttribute("position", new THREE.BufferAttribute(xyz, 3));
     geometry.setAttribute("normal", new THREE.BufferAttribute(normals, 4, true));
     geometry.setAttribute("color", new THREE.BufferAttribute(rgb, 3, true));
-    put(geometry);
+    geometry.setIndex(new THREE.BufferAttribute(Uint32Array.from({ length: xyz.length / 3 }, (_, i) => i), 1));
+    put(geometry, parts);
   }
   // Triangles between points that have their surface's normal, so that what is round looks round.
-  function addSurfaces({ xyz, indices, normals, rgba }) {
+  function addSurfaces({ xyz, indices, normals, rgba, parts }) {
     if (disposed) return;
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.BufferAttribute(xyz, 3));
@@ -317,14 +485,12 @@ export function createView(canvas, onReady, onError) {
     geometry.setAttribute("color", new THREE.BufferAttribute(rgba, 4, true));
     geometry.setIndex(new THREE.BufferAttribute(indices, 1));
     // The reader never mixes the two.
-    put(geometry, rgba[3] < 255);
+    put(geometry, parts, rgba[3] < 255);
   }
-  function addEdges(xyz) {
+  function addEdges(xyz, parts) {
     if (disposed) return;
     edgesMade = true;
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute("position", new THREE.BufferAttribute(xyz, 3));
-    outline.add(new THREE.LineSegments(geometry, ink));
+    putEdges(xyz, parts);
   }
   async function picture(bytes, archive) {
     const bitmap = await createImageBitmap(new Blob([bytes], {type:"image/png"}));
@@ -395,7 +561,8 @@ export function createView(canvas, onReady, onError) {
     fit();
     const scheme = matchMedia("(prefers-color-scheme: dark)");
     scheme.addEventListener("change", () => { setInk(); draw(); });
-    onReady({ fit, saved, zoomIn: () => zoom(0.8), zoomOut: () => zoom(1.25), setRepresentation, setProjection, setShadows });
+    onReady({ fit, saved, zoomIn: () => zoom(0.8), zoomOut: () => zoom(1.25), setRepresentation, setProjection, setShadows,
+      parts: { at: partAt, mark, set: setPart, isClear, showAll, get changed() { return changed.size; } } });
   }
   return { add, addSurfaces, addEdges, ready, picture, fail, dispose, get disposed() { return disposed; } };
 }
@@ -432,7 +599,7 @@ export function preview(canvas, bytes, ext, onReady, onError, archive, limit = 1
         stop();
         return view.ready(data.saved);
       }
-      view.add(data.xyz, data.rgb);
+      view.add(data.xyz, data.rgb, data.parts);
     } catch { fail(); }
   };
   worker.postMessage({ bytes, ext, archive }, archive ? [bytes.buffer, archive.buffer] : [bytes.buffer]);

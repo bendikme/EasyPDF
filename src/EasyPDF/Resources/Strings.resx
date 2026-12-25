@@ -487,6 +487,18 @@ The details are in {1}.</value>
   <data name="Model_Shadows" xml:space="preserve">
     <value>Shadows</value>
   </data>
+  <data name="Model_PartClear" xml:space="preserve">
+    <value>Make see-through</value>
+  </data>
+  <data name="Model_PartSolid" xml:space="preserve">
+    <value>Make solid</value>
+  </data>
+  <data name="Model_PartHide" xml:space="preserve">
+    <value>Hide</value>
+  </data>
+  <data name="Model_PartsShowAll" xml:space="preserve">
+    <value>Show everything again</value>
+  </data>
   <data name="Model_Hint" xml:space="preserve">
     <value>Drag to turn, right-drag to move, wheel to zoom</value>
   </data>

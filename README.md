@@ -107,7 +107,8 @@ follows every kind of link a PDF can hold.
   right-drag to pan, scroll to zoom and press Home to fit. The model opens in a separate
   window and stays on this computer. It is shown as surfaces, wireframe, surfaces and edges, with
   hidden lines removed or as triangles, in perspective or orthographic, with shadows or without;
-  the choice is kept for the next model. This is a tessellated preview for visual review.
+  the choice is kept for the next model. Right-click a part to hide it, or to see through it or not;
+  the same menu shows everything again. This is a tessellated preview for visual review.
   Properties and annotations from the CAD authoring program are not reproduced. Transparency is,
   where the file has it: STEP, IGES and IFC can say how solid a colour is, but not every program writes
   it, and the graphics SolidWorks saves in its own files have no colours.
