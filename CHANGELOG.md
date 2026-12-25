@@ -3,7 +3,7 @@
 What changed in each release of EasyPDF. The release workflow puts a version's section in the
 notes of its GitHub release, so every version tagged needs one here.
 
-## Unreleased
+## 1.10.0 - 2026-12-25
 
 - Measure in 3D models: press M and click two things for a distance, three points for an angle, or one round edge or cylinder for its diameter. The pointer holds on to corners, the middle of edges, centres, edges and faces. Measurements stay until you click their ×.
 - You see what you measure: the face you measure from is blue and the one you measure to is green, each with an arrow that stands square on it. Between two parallel faces, or from axis to axis of two cylinders, the distance is measured straight across. X is red, Y green and Z blue. Hold Shift to measure between the exact points you click.
