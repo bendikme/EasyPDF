@@ -3,7 +3,7 @@
 What changed in each release of EasyPDF. The release workflow puts a version's section in the
 notes of its GitHub release, so every version tagged needs one here.
 
-## Unreleased
+## 1.9.0 - 2026-12-25
 
 - Glass, fences and other see-through parts of STEP, IGES and IFC models are see-through, where the file says so.
 
