@@ -8,6 +8,8 @@
     color-scheme: light dark; font: 14px "Segoe UI", sans-serif;
     --line: light-dark(#c9d1db,#3c4757); --bar: light-dark(#fff,#141b25); --hover: light-dark(#eef2f6,#222c3a);
     --accent: light-dark(#17834a,#3fbf7a); --chosen: light-dark(#e1f3e9,#1d3a2b); --faint: light-dark(#5b6675,#93a0b2);
+    --from: light-dark(#0b62c4,#6fb1ff); --to: light-dark(#0a7d3e,#3fe07f);
+    --x: light-dark(#d02b20,#ff7367); --y: light-dark(#2b8a15,#7fdc5c); --z: light-dark(#2456e0,#86a8ff);
   }
   body { margin: 0; height: 100vh; display: grid; grid-template: minmax(0, 1fr) auto / auto minmax(0, 1fr); overflow: hidden }
   #scene { grid-area: 1 / 2; position: relative; display: grid; overflow: hidden; background: light-dark(#edf1f6,#19212d) }
@@ -65,17 +67,33 @@
   .measure { position: absolute; inset: 0; overflow: hidden; pointer-events: none }
   .measure > svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke-linecap: round }
   .measure path { vector-effect: non-scaling-stroke }
-  .under { stroke: light-dark(#fff,#0b1017); stroke-width: 4.5; opacity: .75 }
-  .kept, .coming { stroke: light-dark(#0b62c4,#6fb1ff); stroke-width: 1.8 }
-  .coming { stroke-dasharray: 5 4 }
-  .held { stroke: light-dark(#0c9b4c,#3fe07f); stroke-width: 3 }
-  .held.faint { stroke-width: 2; opacity: .55 }
-  .glyph { stroke: light-dark(#0a7d3e,#3fe07f); stroke-width: 2; paint-order: stroke; fill: light-dark(#ffffffb0,#0b1017b0) }
-  .glyph.free { stroke: light-dark(#0b62c4,#6fb1ff) }
-  .point { fill: light-dark(#0b62c4,#6fb1ff); stroke: light-dark(#fff,#0b1017); stroke-width: 1.5 }
-  .measure-label { position: absolute; left: 0; top: 0; display: grid; grid-template-columns: auto auto; gap: 1px 6px; align-items: center; padding: 3px 5px 4px 9px; border: 1px solid light-dark(#0b62c4,#6fb1ff); border-radius: 6px; background: var(--bar); font-variant-numeric: tabular-nums; white-space: nowrap; box-shadow: 0 2px 8px #0002 }
-  .measure-label.hint { border-style: dashed; padding-right: 9px }
+  .under { stroke: light-dark(#fff,#0b1017); stroke-width: 6; opacity: .85 }
+  .kept, .coming, .sign { stroke: light-dark(#28323f,#e4eaf2); stroke-width: 2.8 }
+  .sign { stroke-width: 1.5 }
+  .leg { stroke-width: 1.8; stroke-dasharray: 6 4 }
+  .faint { stroke: var(--faint); stroke-width: 1.2; stroke-dasharray: 2 4 }
+  .measure path.axis-x { stroke: var(--x) } .measure path.axis-y { stroke: var(--y) } .measure path.axis-z { stroke: var(--z) }
+  .held { stroke-width: 3.5 }
+  .held.less { stroke-width: 2; opacity: .6 }
+  .held.centreline { stroke-width: 2; stroke-dasharray: 14 4 3 4 }
+  .glyph { stroke-width: 2; fill: light-dark(#ffffffc0,#0b1017c0) }
+  .from { stroke: var(--from) } .to { stroke: var(--to) }
+  .arrow.from { --ink: var(--from) } .arrow.to { --ink: var(--to) }
+  .arrow .seat { stroke: var(--ink); stroke-width: 2 }
+  .arrow .head { fill: var(--ink) } .arrow .back { fill: color-mix(in srgb, var(--ink) 72%, #000) }
+  .arrow .shaft { stroke: var(--ink); stroke-width: 5 }
+  .arrow .under { stroke: light-dark(#fff,#0b1017); stroke-width: 3 } .arrow .seat.under { stroke-width: 5 } .arrow .shaft.under { stroke-width: 8 }
+  .triad path { stroke-width: 2.5 } .triad circle.axis-x { fill: var(--x) } .triad circle.axis-y { fill: var(--y) } .triad circle.axis-z { fill: var(--z) }
+  .triad text { fill: light-dark(#fff,#0b1017); font: 600 11px "Segoe UI", sans-serif; text-anchor: middle }
+  .measure-tag { position: absolute; z-index: 1; left: 0; top: 0; padding: 1px 7px 2px; border-radius: 4px; background: var(--from); color: light-dark(#fff,#0b1017); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums }
+  .measure-tag.to { background: var(--to) }
+  .measure-label { position: absolute; left: 0; top: 0; display: grid; grid-template-columns: auto auto; gap: 1px 6px; align-items: center; padding: 3px 5px 4px 9px; border: 1px solid light-dark(#56616f,#aab5c4); border-radius: 6px; background: var(--bar); font-variant-numeric: tabular-nums; white-space: nowrap; box-shadow: 0 2px 8px #0002 }
+  .measure-label.hint { z-index: 1; border-style: dashed; padding-right: 9px }
   .measure-label > span { grid-row: 2; grid-column: 1 / 3; display: flex; gap: 10px; color: var(--faint); font-size: 12px }
+  .measure:not(.active) .measure-label:not(.hint) { pointer-events: auto }
+  .measure-label b { margin-left: 7px; padding: 0 6px 1px; border-radius: 4px; color: light-dark(#fff,#0b1017); font-size: 12px }
+  .measure-label b.axis-x { background: var(--x) } .measure-label b.axis-y { background: var(--y) } .measure-label b.axis-z { background: var(--z) }
+  .measure-label span.axis-x { color: var(--x) } .measure-label span.axis-y { color: var(--y) } .measure-label span.axis-z { color: var(--z) }
   .measure-label button { pointer-events: auto; grid-row: 1; grid-column: 2; justify-self: end; height: 20px; width: 20px; padding: 0; border: 0; background: none; color: var(--faint); font-size: 17px; line-height: 1 }
   .measure-label button:hover { color: inherit }
 </style>
@@ -98,6 +116,7 @@
       <option value="middle"><svg viewBox="0 0 18 18"><path d="M2 11h14"/><path class="face" d="M9 6l3 5H6z"/></svg><span></span></option>
       <option value="centre"><svg viewBox="0 0 18 18"><circle cx="9" cy="9" r="7"/><path d="M6 9h6M9 6v6"/></svg><span></span></option>
       <option value="edge"><svg viewBox="0 0 18 18"><path d="M2 14L16 4M6.500 7.500l4 4M10.500 7l-4 5"/></svg><span></span></option>
+      <option value="surface"><svg viewBox="0 0 18 18"><path class="face" d="M2 12l5-7h9l-5 7z"/></svg><span></span></option>
       <option value="face"><svg viewBox="0 0 18 18"><path class="face" d="M3 3h12v12H3z"/><path d="M6.500 9h5M9 6.500v5"/></svg><span></span></option>
     </select>
     <button id="clear"></button>

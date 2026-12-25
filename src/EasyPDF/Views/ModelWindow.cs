@@ -110,8 +110,9 @@ internal sealed class ModelWindow : Window
                     snaps = new
                     {
                         title = Strings.Model_Snap, auto = Strings.Model_SnapAuto, corner = Strings.Model_SnapCorner, middle = Strings.Model_SnapMiddle,
-                        centre = Strings.Model_SnapCentre, edge = Strings.Model_SnapEdge, face = Strings.Model_SnapFace,
+                        centre = Strings.Model_SnapCentre, edge = Strings.Model_SnapEdge, surface = Strings.Model_SnapSurface, face = Strings.Model_SnapFace,
                     },
+                    kinds = new { cylinder = Strings.Model_Cylinder, point = Strings.Model_Point },
                     steps = new
                     {
                         distance = new[] { Strings.Model_ClickFirst, Strings.Model_ClickNext },

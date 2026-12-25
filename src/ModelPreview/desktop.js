@@ -208,7 +208,7 @@ function shown(controls, notes) {
     view.setShadows(look.shadows);
     listen();
     const { digits, up } = precision(model.ext);
-    view.measure.set({ language: text.lang, words: { x: "X", y: "Y", z: "Z", remove: text.measure.remove }, digits, up, changed: showMeasuring });
+    view.measure.set({ language: text.lang, words: { remove: text.measure.remove, kinds: { ...text.measure.snaps, ...text.measure.kinds } }, digits, up, changed: showMeasuring });
     view.measure.setMode(mode.value);
     view.measure.setSnap(snap.value);
   }

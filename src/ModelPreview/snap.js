@@ -2,7 +2,7 @@
 // point on an edge or on a surface. Found from the parts' edges as they are drawn, whatever file they
 // came from: a straight run of pieces is an edge, pieces round one centre are a circle.
 
-export const snaps = ["auto", "corner", "middle", "centre", "edge", "face"];
+export const snaps = ["auto", "corner", "middle", "centre", "edge", "surface", "face"];
 
 const sub = (a, b) => [a[0]-b[0], a[1]-b[1], a[2]-b[2]];
 const add = (a, b, s = 1) => [a[0]+b[0]*s, a[1]+b[1]*s, a[2]+b[2]*s];
@@ -27,7 +27,7 @@ export function angleAt(corner, a, b) {
 }
 
 export class Snapper {
-  #parts; #ends = new Map(); #curves = new Map();
+  #parts; #ends = new Map(); #curves = new Map(); #pieces = new Map(); #surfaces = new Map();
   constructor(parts) { this.#parts = parts; }
 
   // Every end of a part's pieces by where it is, so that the next piece is found at once.
@@ -138,32 +138,100 @@ export class Snapper {
     return curve;
   }
 
-  // The flat face a triangle is in: { centre, normal, area }, or null where it is not flat. The
-  // triangles of a face follow each other.
-  face({ range, corner }) {
-    const { xyz, indices } = range.batch, p = i => { const k = indices[i] * 3; return [xyz[k], xyz[k+1], xyz[k+2]]; };
-    const normalOf = i => cross(sub(p(i+1), p(i)), sub(p(i+2), p(i)));
-    const normal = unit(normalOf(corner)), origin = p(corner);
-    let reach = 0;
-    const flat = i => {
-      const n = normalOf(i), s = size(n);
-      if (s > 0 && Math.abs(dot(n, normal)) < s * 0.99998) return false;
-      reach = Math.max(reach, distance(p(i), origin), distance(p(i+1), origin));
-      return Math.abs(dot(sub(p(i), origin), normal)) <= reach * 1e-4 + 1e-9;
-    };
-    let first = corner, last = corner;
-    while (first - 3 >= range.start && flat(first - 3)) first -= 3;
-    while (last + 3 < range.start + range.count && flat(last + 3)) last += 3;
-    let area = 0, sum = [0, 0, 0];
-    for (let i = first; i <= last; i += 3) {
-      const s = size(normalOf(i));
-      area += s;
-      sum = add(sum, add(add(p(i), p(i+1)), p(i+2)), s / 3);
+  // Which surface each of a part's triangles is in. Triangles of one surface share points; where there is
+  // an edge there are two points in one place, as each side has its own normal.
+  #piecesOf(range) {
+    const known = this.#pieces.get(range);
+    if (known) return known;
+    const { indices } = range.batch, { start, count } = range;
+    let low = Infinity, high = 0;
+    for (let i = start; i < start + count; i++) { if (indices[i] < low) low = indices[i]; if (indices[i] > high) high = indices[i]; }
+    const up = new Uint32Array(high - low + 1);
+    for (let i = 0; i < up.length; i++) up[i] = i;
+    const top = i => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
+    for (let i = start; i < start + count; i += 3) {
+      const a = top(indices[i] - low);
+      up[top(indices[i+1] - low)] = a;
+      up[top(indices[i+2] - low)] = top(a);
     }
-    return area > 0 ? { centre: sum.map(v => v / area), normal, area: area / 2 } : null;
+    const pieces = { low, top };
+    if (this.#pieces.size > 400) this.#pieces.delete(this.#pieces.keys().next().value);
+    this.#pieces.set(range, pieces);
+    return pieces;
   }
 
-  // The best thing to hold on to for a line of sight: { kind, point, part, curve?, face? }, or null.
+  // The surface a triangle is in: { range, corners, area, centre, flat, normal } when it is flat, or
+  // { …, axis: { at, way, ends }, radius } when it is round about an axis, or neither. corners: its triangles.
+  surface({ range, corner }) {
+    const { low, top } = this.#piecesOf(range), { xyz, indices } = range.batch, mine = top(indices[corner] - low);
+    let known = this.#surfaces.get(range);
+    if (!known) this.#surfaces.set(range, known = new Map());
+    if (known.has(mine)) return known.get(mine);
+    const corners = [];
+    for (let i = range.start; i < range.start + range.count; i += 3)
+      if (top(indices[i] - low) === mine) corners.push(indices[i], indices[i+1], indices[i+2]);
+    const p = i => { const k = corners[i] * 3; return [xyz[k], xyz[k+1], xyz[k+2]]; };
+    const across = i => cross(sub(p(i+1), p(i)), sub(p(i+2), p(i)));
+    // Straight out of the largest triangle: small ones are the least exact.
+    let area = 0, sum = [0, 0, 0], largest = 0, normal = [0, 0, 1];
+    for (let i = 0; i < corners.length; i += 3) {
+      const n = across(i), a = size(n);
+      area += a;
+      sum = add(sum, add(add(p(i), p(i+1)), p(i+2)), a / 3);
+      if (a > largest) { largest = a; normal = unit(n); }
+    }
+    const centre = sum.map(v => v / (area || 1)), extent = Math.sqrt(area) || 1, origin = p(0);
+    const surface = { range, corners: Uint32Array.from(corners), area: area / 2, centre };
+    let flat = area > 0;
+    for (let i = 0; flat && i < corners.length; i++) flat = Math.abs(dot(sub(p(i), origin), normal)) <= extent * 2e-4;
+    if (flat) Object.assign(surface, { flat, normal });
+    else {
+      // Round about an axis when every triangle looks away from one line, all at one distance.
+      let axis = null, widest = 0.05;
+      for (let i = 0; i < corners.length; i += 3) {
+        const c = cross(normal, unit(across(i))), a = size(c);
+        if (a > widest) { widest = a; axis = unit(c); }
+      }
+      if (axis) {
+        const side = unit(cross(axis, normal)), out = cross(side, axis), flatten = q => [dot(q, side), dot(q, out)];
+        const turned = corners.length > 9 && Array.from({ length: corners.length / 3 }, (_, i) => i * 3).every(i => { const n = across(i); return Math.abs(dot(n, axis)) <= size(n) * 0.01; });
+        const three = [0, Math.floor(corners.length / 3), Math.floor(corners.length * 2 / 3)];
+        // Three of its points far from each other, seen along the axis, make the circle.
+        let best = null;
+        for (let k = 0; turned && k < 12; k++) {
+          const [a, b, c] = three.map((v, n) => flatten(p((v + k * (7 + n * 5)) % corners.length)));
+          const circle = circleThrough([...a, 0], [...b, 0], [...c, 0]), spread = Math.min(distance([...a, 0], [...b, 0]), distance([...b, 0], [...c, 0]), distance([...a, 0], [...c, 0]));
+          if (circle && (!best || spread > best.spread)) best = { ...circle, spread };
+        }
+        if (best && corners.every((_, i) => Math.abs(Math.hypot(flatten(p(i))[0] - best.centre[0], flatten(p(i))[1] - best.centre[1]) - best.radius) <= best.radius * 0.01)) {
+          let first = Infinity, last = -Infinity;
+          for (let i = 0; i < corners.length; i++) { const t = dot(p(i), axis); first = Math.min(first, t); last = Math.max(last, t); }
+          const on = t => add(add(axis.map(v => v * t), side, best.centre[0]), out, best.centre[1]);
+          Object.assign(surface, { radius: best.radius, axis: { at: on((first + last) / 2), way: axis, ends: [on(first), on(last)] } });
+        }
+      }
+    }
+    known.set(mine, surface);
+    return surface;
+  }
+
+  // Straight out of a surface at a point of it, on the side one sees it from.
+  #outOf({ range, corner }, surface, point, d) {
+    let out;
+    if (surface.flat) out = surface.normal;
+    else if (surface.axis) {
+      const w = sub(point, surface.axis.at);
+      out = unit(add(w, surface.axis.way, -dot(w, surface.axis.way)));
+    }
+    else {
+      const [a, b, c] = [0, 1, 2].map(i => pointAt(range, range.batch.indices[corner + i]));
+      out = unit(cross(sub(b, a), sub(c, a)));
+    }
+    return dot(out, d) > 0 ? out.map(v => -v) : out;
+  }
+
+  // The best thing to hold on to for a line of sight: { kind, point, part, curve?, surface?, out? }, or
+  // null. out: for a surface, straight out of it.
   // wide and rate: how far off a line at a distance t is one pixel, as wide + rate * t.
   // `last` is what the pointer held on to before: the centre of a circle stays within reach after
   // the pointer has left its rim.
@@ -219,16 +287,17 @@ export class Snapper {
         if ((any || want === "centre") && curve.kind === "circle") candidates.push({ kind: "centre", point: curve.centre, pixels: near.off / pixel(near.t), rank: 2, rim: near.point, ...extra });
       }
     if ((any || want === "centre") && last?.curve?.kind === "circle") offer("centre", last.curve.centre, 0, reach, { part: last.part, curve: last.curve });
-    if (hit && (any || want === "face" || want === "centre")) {
-      const face = this.face(hit);
-      if (face && (want === "face" || off(face.centre) <= reach)) candidates.push({ kind: "face", point: face.centre, pixels: off(face.centre), rank: 2.5, part: hit.part, face });
-    }
+    const surface = hit && this.surface(hit);
+    if (surface?.flat && (any || want === "face" || want === "centre") && (want === "face" || off(surface.centre) <= reach))
+      candidates.push({ kind: "face", point: surface.centre, pixels: off(surface.centre), rank: 2.5, part: hit.part, surface, out: this.#outOf(hit, surface, surface.centre, d) });
     candidates.sort((a, b) => a.rank - b.rank || a.pixels - b.pixels);
     for (const candidate of candidates.slice(0, 16)) {
       // Of a hole one sees the rim, not the centre in the air. A face's centre may be a hole in it.
       if (candidate.kind === "face" || seen(candidate.rim ?? (candidate.rank === 0 ? candidate.curve.points[0] : candidate.point)) || candidate.rank === 0) return candidate;
     }
-    return any && hit ? { kind: "surface", point: add(o, d, hit.t), part: hit.part } : null;
+    if (!hit || !(any || want === "surface")) return null;
+    const point = add(o, d, hit.t);
+    return { kind: "surface", point, part: hit.part, surface, out: this.#outOf(hit, surface, point, d) };
   }
 
   #middle;

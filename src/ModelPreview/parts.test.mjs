@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { finish } from "./finish.js";
 import { Parts } from "./parts.js";
+import { axisOf, between, thingOf } from "./relate.js";
 import { Snapper, angleAt, circleThrough, distance } from "./snap.js";
 
 // A box as twelve loose triangles.
@@ -132,4 +133,56 @@ test("circles and angles", () => {
   assert.equal(circleThrough([0, 0, 0], [1, 1, 1], [2, 2, 2]), null);
   assert.ok(Math.abs(angleAt([0, 0, 0], [5, 0, 0], [0, 3, 0]) - 90) < 1e-9);
   assert.ok(Math.abs(angleAt([1, 1, 1], [2, 1, 1], [2, 2, 1]) - 45) < 1e-9);
+});
+
+// What is held on a face where a line of sight meets it.
+const on = (snapper, o, to) => snapper.find(o, unit(to.map((v, i) => v - o[i])), { wide: 0, rate: 0.0005 }, "surface");
+
+test("the whole face one points at is held, with the way it looks", () => {
+  const snapper = new Snapper(modelOf(box([0, 0, 0], [10, 20, 30])));
+  const top = on(snapper, [4, 80, 9], [4, 20, 9]);
+  assert.ok(top.surface.flat);
+  assert.equal(top.surface.corners.length, 6);
+  assert.ok(Math.abs(top.surface.area - 300) < 1e-3);
+  near(top.surface.centre, [5, 20, 15]);
+  near(top.out, [0, 1, 0]);
+  near(on(snapper, [4, -80, 9], [4, 0, 9]).out, [0, -1, 0]);
+});
+
+test("a cylinder's side is held as a whole, with its axis and radius", () => {
+  const side = on(new Snapper(modelOf(cylinder([50, 0, 0], 8, 40))), [50, 20, 90], [50, 20, 0]);
+  assert.ok(!side.surface.flat);
+  assert.equal(side.surface.corners.length, 48 * 6);
+  assert.ok(Math.abs(side.surface.radius - 8) < 0.01, String(side.surface.radius));
+  near(side.surface.axis.way.map(Math.abs), [0, 1, 0]);
+  near(side.surface.axis.at, [50, 20, 0], 0.01);
+  near(side.out, [0, 0, 1], 0.1);
+});
+
+test("faces, edges and axes are measured straight across, points as they are", () => {
+  const plane = (at, way) => ({ kind: "plane", at, way }), line = (at, way) => ({ kind: "line", at, way }), point = at => ({ kind: "point", at });
+  const long = ({ from, to }) => distance(from, to);
+  // Two faces side by side, clicked far from each other.
+  let r = between(plane([0, 3, 4], [1, 0, 0]), plane([200, 50, 60], [-1, 0, 0]));
+  assert.ok(r.straight && r.angle === null && Math.abs(long(r) - 200) < 1e-9);
+  assert.equal(axisOf(r.from, r.to), 0);
+  // A face and an axis beside it, either way about.
+  assert.ok(Math.abs(long(between(plane([0, 0, 0], [0, 1, 0]), line([9, 50, 7], [1, 0, 0]))) - 50) < 1e-9);
+  assert.ok(Math.abs(long(between(line([9, 50, 7], [1, 0, 0]), plane([0, 0, 0], [0, 1, 0]))) - 50) < 1e-9);
+  // Two axes: side by side, and passing each other.
+  assert.ok(Math.abs(long(between(line([0, 0, 0], [0, 0, 1]), line([30, 40, 99], [0, 0, -1]))) - 50) < 1e-9);
+  r = between(line([5, 0, 0], [1, 0, 0]), line([0, 7, 12], [0, 0, 1]));
+  assert.ok(r.straight && Math.abs(long(r) - 7) < 1e-9 && Math.abs(r.angle - 90) < 1e-9);
+  // A point and a face; two points; two faces at an angle.
+  assert.ok(Math.abs(long(between(point([1, 2, 3]), plane([0, 10, 0], [0, 1, 0]))) - 8) < 1e-9);
+  assert.equal(between(point([0, 0, 0]), point([3, 4, 0])).straight, false);
+  r = between(plane([0, 0, 0], [0, 1, 0]), plane([3, 4, 0], unit([1, 1, 0])));
+  assert.ok(!r.straight && Math.abs(r.angle - 45) < 1e-6 && long(r) === 5);
+  assert.equal(axisOf([0, 0, 0], [1, 1, 0]), -1);
+});
+
+test("a corner of a face is a point, the face itself a plane", () => {
+  const snapper = new Snapper(modelOf(box([0, 0, 0], [10, 10, 10])));
+  assert.equal(thingOf(on(snapper, [4, 80, 4], [4, 10, 4])).kind, "plane");
+  assert.equal(thingOf(snapper.find([10, 80, 10], [0, -1, 0], { wide: 0, rate: 0.0005 }, "corner")).kind, "point");
 });

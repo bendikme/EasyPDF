@@ -557,10 +557,10 @@ Detaljene står i {1}.</value>
     <value>Midt på flate</value>
   </data>
   <data name="Model_ClickFirst" xml:space="preserve">
-    <value>Klikk første punkt</value>
+    <value>Mål fra</value>
   </data>
   <data name="Model_ClickNext" xml:space="preserve">
-    <value>Klikk andre punkt</value>
+    <value>Mål til</value>
   </data>
   <data name="Model_ClickCorner" xml:space="preserve">
     <value>Klikk hjørnet</value>
@@ -572,7 +572,16 @@ Detaljene står i {1}.</value>
     <value>Klikk andre side</value>
   </data>
   <data name="Model_ClickRound" xml:space="preserve">
-    <value>Klikk en rund kant</value>
+    <value>Klikk en rund kant eller sylinder</value>
+  </data>
+  <data name="Model_SnapSurface" xml:space="preserve">
+    <value>Flate</value>
+  </data>
+  <data name="Model_Cylinder" xml:space="preserve">
+    <value>Sylinder</value>
+  </data>
+  <data name="Model_Point" xml:space="preserve">
+    <value>Punkt</value>
   </data>
   <data name="Model_Hint" xml:space="preserve">
     <value>Dra for å snu, dra med høyre knapp for å flytte, rull for å zoome</value>

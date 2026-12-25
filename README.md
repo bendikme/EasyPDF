@@ -114,9 +114,13 @@ follows every kind of link a PDF can hold.
   again. However many parts there are, the graphics card looks up how each is to be shown, so all of
   them take no longer than one, and only the rows of the structure that are in sight exist.
 - **Measuring.** Press M, or Measure. The pointer holds on to corners, the middle of an edge, the centre
-  of a circle or a flat face, edges and surfaces, and shows in green what it has; what is behind
-  something is left alone. Two clicks measure a distance, with how far it is along each axis; three an
-  angle; one click on a round edge its diameter. A measurement stays until its × is clicked. STEP is
+  of a circle or a flat face, edges and surfaces; what is behind something is left alone. What one measures from is lit in blue
+  and what one measures to in green, the whole face with an arrow square on it, and a tag says what it
+  is. Two clicks measure a distance: straight across between parallel faces, edges and the axes of
+  cylinders (marked ⊥), otherwise between the two points, with how far it is along X, Y and Z in red,
+  green and blue. Hold Shift for the exact points whatever they are on. Three clicks measure an angle,
+  and one on a round edge or a cylinder its diameter. A measurement stays until its × is clicked;
+  outside measuring, point at its label to see again what it is between. STEP is
   shown to a thousandth of a millimetre, SolidWorks to a hundredth and IFC to a tenth: the last two hold
   triangles, not the surfaces themselves.
 - **3D details.** This is a tessellated preview for visual review.

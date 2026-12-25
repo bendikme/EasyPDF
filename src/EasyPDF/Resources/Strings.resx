@@ -557,10 +557,10 @@ The details are in {1}.</value>
     <value>Middle of face</value>
   </data>
   <data name="Model_ClickFirst" xml:space="preserve">
-    <value>Click the first point</value>
+    <value>Measure from</value>
   </data>
   <data name="Model_ClickNext" xml:space="preserve">
-    <value>Click the second point</value>
+    <value>Measure to</value>
   </data>
   <data name="Model_ClickCorner" xml:space="preserve">
     <value>Click the corner</value>
@@ -572,7 +572,16 @@ The details are in {1}.</value>
     <value>Click the second side</value>
   </data>
   <data name="Model_ClickRound" xml:space="preserve">
-    <value>Click a round edge</value>
+    <value>Click a round edge or cylinder</value>
+  </data>
+  <data name="Model_SnapSurface" xml:space="preserve">
+    <value>Face</value>
+  </data>
+  <data name="Model_Cylinder" xml:space="preserve">
+    <value>Cylinder</value>
+  </data>
+  <data name="Model_Point" xml:space="preserve">
+    <value>Point</value>
   </data>
   <data name="Model_Hint" xml:space="preserve">
     <value>Drag to turn, right-drag to move, wheel to zoom</value>

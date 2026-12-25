@@ -47,9 +47,9 @@ const darken = {
 export function createView(canvas, onReady, onError) {
   const scene = new THREE.Scene();
   const model = new THREE.Group(), faces = new THREE.Group(), others = new THREE.Group(), through = new THREE.Group();
-  const outline = new THREE.Group(), rims = new THREE.Group();
+  const outline = new THREE.Group(), rims = new THREE.Group(), lit = new THREE.Group();
   rims.visible = false;
-  model.add(faces, others, through, rims, outline);
+  model.add(faces, others, through, rims, outline, lit);
 
   const states = new THREE.DataTexture(new Uint8Array(statesWide * 4), statesWide, 1);
   const statesNow = { value: states };
@@ -102,6 +102,10 @@ export function createView(canvas, onReady, onError) {
       }`,
     fragmentShader: "uniform vec3 color; uniform float opacity; varying float vMark; void main() { gl_FragColor = vec4(color, opacity); }" });
   materials.push(rim);
+  // The faces one measures from and to, on top of what they are.
+  const paints = Object.fromEntries([["from", 0x1a7cff], ["to", 0x12b85c]].map(([name, color]) => [name,
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide })]));
+  materials.push(...Object.values(paints));
 
   const perspective = new THREE.PerspectiveCamera(40, 1, 0.001, 100);
   const orthographic = new THREE.OrthographicCamera(-1, 1, 1, -1, -1, 1);
@@ -166,10 +170,10 @@ export function createView(canvas, onReady, onError) {
     // The corners behind glass are what is dark, not the glass.
     const panes = faces.children.filter(part => part.visible && part.userData.batch.clear);
     for (const part of panes) part.visible = false;
-    others.visible = through.visible = false;
+    others.visible = through.visible = lit.visible = false;
     occlusion.render(renderer);
     for (const part of panes) part.visible = true;
-    others.visible = through.visible = true;
+    others.visible = through.visible = lit.visible = true;
     // It leaves its own buffer the one that is drawn to.
     renderer.setRenderTarget(null);
     renderer.autoClear = false;
@@ -404,6 +408,24 @@ export function createView(canvas, onReady, onError) {
     again.renderOrder = 3;
     return again;
   }
+  function light(some) {
+    for (const mesh of [...lit.children]) {
+      mesh.removeFromParent();
+      // Its points are the batch's own: only the corners go.
+      mesh.geometry.deleteAttribute("position");
+      mesh.geometry.dispose();
+    }
+    for (const { surface, name } of some) {
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute("position", surface.range.batch.main.geometry.attributes.position);
+      geometry.setIndex(new THREE.BufferAttribute(surface.corners, 1));
+      const mesh = new THREE.Mesh(geometry, paints[name]);
+      mesh.frustumCulled = false;
+      mesh.renderOrder = 4;
+      lit.add(mesh);
+    }
+    draw();
+  }
   // Whether one sees through a part, or all of some parts.
   function isClear(some) {
     return some.every(part => {
@@ -431,14 +453,14 @@ export function createView(canvas, onReady, onError) {
   // The pointer: over a part, a click on one, or a point to measure from. Moving is looked at once a
   // frame, however often the mouse says it.
   let pointer = null, waiting = false, pressed = null, over = null;
-  const place = e => { const box = canvas.getBoundingClientRect(); return { x: e.clientX - box.left, y: e.clientY - box.top }; };
+  const place = e => { const box = canvas.getBoundingClientRect(); return { x: e.clientX - box.left, y: e.clientY - box.top, exact: e.shiftKey }; };
   function hoverSoon() {
     if (waiting) return;
     waiting = true;
     requestAnimationFrame(() => {
       waiting = false;
       if (disposed || pressed) return;
-      if (measure?.active) return measure.hover(pointer);
+      if (measure?.active) return measure.hover(pointer, pointer?.exact);
       if (!listeners.hover) return;
       const part = pointer && partAt(pointer.x, pointer.y);
       if (part === over) return;
@@ -455,7 +477,7 @@ export function createView(canvas, onReady, onError) {
       pressed = null;
       pointer = at;
       if (!from || from.button !== e.button || Math.hypot(at.x - from.x, at.y - from.y) > 4) return hoverSoon();
-      if (e.button === 0 && measure?.active) return measure.click(at);
+      if (e.button === 0 && measure?.active) return measure.click(at, at.exact);
       listeners.pick?.({ part: partAt(at.x, at.y), button: e.button, x: e.clientX, y: e.clientY, more: e.ctrlKey || e.shiftKey });
     });
     canvas.addEventListener("dblclick", e => {
@@ -614,7 +636,9 @@ export function createView(canvas, onReady, onError) {
     const project = new THREE.Matrix4(), at = new THREE.Vector4();
     measure = createMeasure({
       canvas, parts, isShown, sight, snap: (o, d, pixel, want, last) => snapper.find(o, d, pixel, want, isShown, last),
-      millimetres: () => unit, redraw: draw,
+      millimetres: () => unit, light,
+      // How one of our axes lies on the screen: right, up and towards us.
+      view: axis => new THREE.Vector3().setComponent(axis, 1).applyQuaternion(camera.quaternion.clone().invert()).toArray(),
       // From the model's coordinates to the canvas, as the camera is now: [x, y], or null behind it.
       projection() {
         camera.updateMatrixWorld();

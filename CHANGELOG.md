@@ -5,7 +5,8 @@ notes of its GitHub release, so every version tagged needs one here.
 
 ## Unreleased
 
-- Measure in 3D models: press M and click two points for a distance, three for an angle, or one round edge for its diameter. The pointer holds on to corners, the middle of edges, centres, edges and faces. Measurements stay until you click their ×.
+- Measure in 3D models: press M and click two things for a distance, three points for an angle, or one round edge or cylinder for its diameter. The pointer holds on to corners, the middle of edges, centres, edges and faces. Measurements stay until you click their ×.
+- You see what you measure: the face you measure from is blue and the one you measure to is green, each with an arrow that stands square on it. Between two parallel faces, or from axis to axis of two cylinders, the distance is measured straight across. X is red, Y green and Z blue. Hold Shift to measure between the exact points you click.
 - The model's structure is shown beside it, with a search. Point at or select a part in the structure or in the model and it lights up in both. Double-click zooms to it.
 - Right-click a part, or a whole branch, to hide it, make it see-through or solid, or zoom to it. Show everything again puts it all back.
 - SolidWorks assemblies with parts saved inside them, or with components deleted since, open in 3D instead of as a picture. Large ones do too: a line of 2,700 parts and 8 million triangles opens in ten seconds, with a bar that shows how far it has come.
