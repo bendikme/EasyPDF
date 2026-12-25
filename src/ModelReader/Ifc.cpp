@@ -275,7 +275,7 @@ void ReadIfc(const std::wstring& path)
                 const auto byte = [](double c) { return static_cast<uint8_t>(std::lround(std::clamp(c, 0.0, 1.0) * 255)); };
                 const std::lock_guard<std::mutex> lock(gate);
                 shape->scale = std::max(shape->scale, ScaleOf(one.transformation));
-                placed.push_back({shape, one.transformation, {byte(one.color.x), byte(one.color.y), byte(one.color.z)}});
+                placed.push_back({shape, one.transformation, {byte(one.color.x), byte(one.color.y), byte(one.color.z), Solidity(one.color.w)}});
             }
         }
         catch (const std::bad_alloc&) { throw; }
@@ -364,7 +364,7 @@ void ReadIfc(const std::wstring& path)
             const dvec3 at = p.at * glm::dvec4(dvec3(shape.points[i]), 1);
             return Point{at.x, at.y, at.z};
         };
-        batches.Begin(shape.drawnPoints.size());
+        batches.Begin(shape.drawnPoints.size(), p.color.a < 255);
         for (size_t i = 0; i < shape.drawnPoints.size(); i++)
         {
             const dvec3 normal = tilt * dvec3(shape.normals[i]);

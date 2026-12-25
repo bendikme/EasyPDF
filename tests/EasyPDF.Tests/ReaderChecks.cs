@@ -7,7 +7,8 @@ using static Program;
 
 /// <summary>
 /// STEP, IGES, BREP and IFC files, read by EasyPDF.ModelReader.exe. The fixtures are one model: a red box
-/// placed twice and a green cylinder, 300 x 100 x 100 mm. "split" keeps its parts in files of their own.
+/// placed twice and a green cylinder, 300 x 100 x 100 mm. "split" keeps its parts in files of their own;
+/// in "glass" the cylinder is three quarters see-through.
 /// </summary>
 internal static class ReaderChecks
 {
@@ -16,13 +17,14 @@ internal static class ReaderChecks
         ("A STEP file is read with its parts placed and in their colours, and says how far it has come", StepRead),
         ("IGES and BREP files are read too, and any name a file can have", OtherFormats),
         ("An IFC file is read with its shapes placed, their normals outwards and their edges", IfcRead),
+        ("What a STEP or IFC file says can be seen through can, and is kept apart from the rest", SeeThrough),
         ("An assembly's parts are found in the files beside it, never where a path in it points", PartsBeside),
         ("A model file that is damaged, empty or gone says so", Damaged),
         ("Closing stops the reader at once", Stops),
     ];
 
     private sealed record Read(ModelReader.Kind End, ModelReader.Failure Reason, int Unread, int LeftOut,
-        Dictionary<int, int> Colors, float[] Size, List<int> Progress, int Edges)
+        Dictionary<int, int> Colors, float[] Size, List<int> Progress, int Edges, Dictionary<int, int> Clear)
     {
         public int Triangles => Colors.Values.Sum();
     }
@@ -31,6 +33,7 @@ internal static class ReaderChecks
     {
         using var reader = ModelReader.Start(path);
         var colors = new Dictionary<int, int>();
+        var clear = new Dictionary<int, int>();
         var progress = new List<int>();
         var edges = 0;
         float[] low = [float.MaxValue, float.MaxValue, float.MaxValue], high = [float.MinValue, float.MinValue, float.MinValue];
@@ -43,20 +46,21 @@ internal static class ReaderChecks
                     progress.Add(message.Percent);
                     break;
                 case ModelReader.Kind.Triangles:
-                    Take(message.Data.Span, colors, low, high);
+                    Take(message.Data.Span, colors, clear, low, high);
                     break;
                 case ModelReader.Kind.Lines:
                     edges += message.Data.Length / 24;
                     break;
                 case ModelReader.Kind.Failed:
-                    return new Read(message.Kind, message.Reason, 0, 0, colors, [], progress, edges);
+                    return new Read(message.Kind, message.Reason, 0, 0, colors, [], progress, edges, clear);
                 default:
-                    return new Read(message.Kind, default, message.Unread, message.LeftOut, colors, [.. high.Zip(low, (h, l) => h - l)], progress, edges);
+                    return new Read(message.Kind, default, message.Unread, message.LeftOut, colors, [.. high.Zip(low, (h, l) => h - l)], progress, edges, clear);
             }
         }
     }), 30000);
 
-    private static void Take(ReadOnlySpan<byte> data, Dictionary<int, int> colors, float[] low, float[] high)
+    /// <summary>Counts a message's triangles by colour, and those that can be seen through by how solid they are as well.</summary>
+    private static void Take(ReadOnlySpan<byte> data, Dictionary<int, int> colors, Dictionary<int, int> clear, float[] low, float[] high)
     {
         var counts = MemoryMarshal.Cast<byte, int>(data[..8]);
         int points = counts[0], corners = counts[1];
@@ -70,6 +74,7 @@ internal static class ReaderChecks
             low[i % 3] = Math.Min(low[i % 3], xyz[i]);
             high[i % 3] = Math.Max(high[i % 3], xyz[i]);
         }
+        for (var i = 7; i < rgba.Length; i += 4) Equal(rgba[i] < 255, rgba[3] < 255, "all of a message see-through, or none");
         for (var i = 0; i < corners; i += 3)
         {
             int a = indices[i] * 3, b = indices[i + 1] * 3, c = indices[i + 2] * 3;
@@ -82,6 +87,7 @@ internal static class ReaderChecks
             var at = indices[i] * 4;
             var color = (rgba[at] << 16) | (rgba[at + 1] << 8) | rgba[at + 2];
             colors[color] = colors.GetValueOrDefault(color) + 1;
+            if (rgba[at + 3] < 255) clear[rgba[at + 3]] = clear.GetValueOrDefault(rgba[at + 3]) + 1;
         }
     }
 
@@ -130,6 +136,30 @@ internal static class ReaderChecks
         Equal(read.Edges, 66, "its edges");
         Check(read.Size.All(s => s > 0.5), $"its size: {string.Join(" x ", read.Size)}");
         Check(read.Progress.SequenceEqual(read.Progress.Distinct().Order()), "progress only goes up");
+    }
+
+    private static void SeeThrough()
+    {
+        var solid = Model(Fixture("model.step"));
+        Equal(solid.Clear.Count, 0, "nothing in a solid model");
+        var glass = Model(Fixture("model-glass.step"));
+        IsTheModel(glass, "a STEP file with a glass cylinder");
+        Equal(glass.Colors.GetValueOrDefault(0xFF0000), 24, "the boxes");
+        Equal(glass.Clear.Keys.Single(), 64, "a quarter solid");
+        Equal(glass.Clear[64], glass.Colors.GetValueOrDefault(0x00FF00), "all of the cylinder, and only that");
+
+        var text = File.ReadAllText(Fixture("plant.ifc"));
+        Equal(Model(Fixture("plant.ifc")).Clear.Count, 0, "nothing in a solid plant");
+        Read Plant(string transparency)
+        {
+            var path = Path.Combine(Temp, $"plant {transparency}.ifc");
+            File.WriteAllText(path, text.Replace("IFCSURFACESTYLERENDERING(#38, 0.,", $"IFCSURFACESTYLERENDERING(#38, {transparency},"));
+            return Model(path);
+        }
+
+        Equal(Plant("0.6").Clear.Keys.Single(), 102, "an IFC colour of 60 per cent transparency");
+        Equal(Plant("1.").Clear.Keys.Single(), 26, "all transparent is still shown, faintly");
+        Equal(Plant("0.005").Clear.Count, 0, "all but solid is solid");
     }
 
     private static void PartsBeside()

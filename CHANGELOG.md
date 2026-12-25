@@ -3,6 +3,10 @@
 What changed in each release of EasyPDF. The release workflow puts a version's section in the
 notes of its GitHub release, so every version tagged needs one here.
 
+## Unreleased
+
+- Glass, fences and other see-through parts of STEP, IGES and IFC models are see-through, where the file says so.
+
 ## 1.8.0 - 2026-12-25
 
 - IFC files open up to 4 GB, read by the same 64-bit program as STEP files. They used to stop at 512 MB, eight million triangles and two minutes. A 770 MB plant with 16 million triangles opens in about ten seconds.

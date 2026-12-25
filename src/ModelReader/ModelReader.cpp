@@ -9,7 +9,8 @@
 // uint32) and its payload:
 //   1 progress   uint32 per cent
 //   2 triangles  uint32 points, uint32 corners, then float xyz[3] for each point, uint32 point for
-//                each corner, int16 normal[4] and uint8 rgba[4] for each point; Y up, near the origin
+//                each corner, int16 normal[4] and uint8 rgba[4] for each point; Y up, near the origin.
+//                All of a message can be seen through (every a is below 255) or none of it
 //   5 lines      float xyz[6] for each piece of the parts' edges
 //   3 done       uint32 triangles, uint32 parts placed, uint32 bodies and files that could not be read,
 //                uint32 parts left out because the model is larger than can be drawn

@@ -24,6 +24,11 @@ export function createView(canvas, onReady, onError) {
   model.add(faces, rims, outline);
   const solid = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.75, metalness: 0,
     polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+  // Glass: drawn after all that is solid, and over the lines behind it. It hides nothing, so panes
+  // behind each other all show.
+  const glass = solid.clone();
+  glass.transparent = true;
+  glass.depthWrite = false;
   // Hides what is behind it and is not seen itself.
   const mask = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide,
     polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
@@ -62,7 +67,7 @@ export function createView(canvas, onReady, onError) {
     controls?.dispose();
     dropOcclusion();
     for (const part of [...faces.children, ...outline.children]) part.geometry.dispose();
-    for (const material of [solid, mask, mesh, ink, rim]) material.dispose();
+    for (const material of [solid, glass, mask, mesh, ink, rim]) material.dispose();
     key.dispose();
     renderer?.dispose();
     renderer?.forceContextLoss();
@@ -95,7 +100,11 @@ export function createView(canvas, onReady, onError) {
     // joints. What is further in front of something than that does not darken it.
     const reach = viewHeight() / 25;
     occlusion.updateGtaoMaterial({ radius: reach, thickness: reach });
+    // The corners behind glass are what is dark, not the glass.
+    const panes = faces.children.filter(part => part.userData.clear);
+    for (const part of panes) part.visible = false;
     occlusion.render(renderer);
+    for (const part of panes) part.visible = true;
     // It leaves its own buffer the one that is drawn to.
     renderer.setRenderTarget(null);
     renderer.autoClear = false;
@@ -245,13 +254,17 @@ export function createView(canvas, onReady, onError) {
   function setRepresentation(name) {
     representation = representations.includes(name) ? name : "surface";
     const material = representation === "triangles" ? mesh : representation === "hidden" ? mask : solid;
-    for (const part of faces.children) part.material = material;
+    for (const part of faces.children) {
+      const { clear } = part.userData;
+      part.material = clear && material === solid ? glass : material;
+      part.visible = !clear || representation !== "hidden";
+    }
     faces.visible = representation !== "wireframe";
     outline.visible = representation !== "surface" && representation !== "triangles";
     if (outline.visible) makeEdges();
     rims.visible = representation === "hidden";
     if (rims.visible && !rims.children.length)
-      for (const part of faces.children) rims.add(new THREE.Mesh(part.geometry, rim));
+      for (const part of faces.children) if (!part.userData.clear) rims.add(new THREE.Mesh(part.geometry, rim));
     setInk();
     draw();
   }
@@ -268,9 +281,12 @@ export function createView(canvas, onReady, onError) {
 
   // ---------------------------------------------------------------- the model
 
-  function put(geometry) {
-    const part = new THREE.Mesh(geometry, solid);
-    part.castShadow = part.receiveShadow = true;
+  function put(geometry, clear = false) {
+    const part = new THREE.Mesh(geometry, clear ? glass : solid);
+    part.userData.clear = clear;
+    part.renderOrder = clear ? 2 : 0;
+    part.receiveShadow = true;
+    part.castShadow = !clear;
     faces.add(part);
   }
   // Loose triangles: three points each, that share nothing. Every one is flat.
@@ -300,7 +316,8 @@ export function createView(canvas, onReady, onError) {
     geometry.setAttribute("normal", new THREE.BufferAttribute(normals, 4, true));
     geometry.setAttribute("color", new THREE.BufferAttribute(rgba, 4, true));
     geometry.setIndex(new THREE.BufferAttribute(indices, 1));
-    put(geometry);
+    // The reader never mixes the two.
+    put(geometry, rgba[3] < 255);
   }
   function addEdges(xyz) {
     if (disposed) return;

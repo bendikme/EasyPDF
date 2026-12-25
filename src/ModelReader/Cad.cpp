@@ -162,7 +162,7 @@ bool ColorOf(const XCAFPrs_Style& style, Color& color)
 {
     if (!style.IsSetColorSurf()) return false;
     const Quantity_Color& c = style.GetColorSurf();
-    color = {Byte(c.Red()), Byte(c.Green()), Byte(c.Blue())};
+    color = {Byte(c.Red()), Byte(c.Green()), Byte(c.Blue()), Solidity(style.GetColorSurfRGBA().Alpha())};
     return true;
 }
 
@@ -386,7 +386,7 @@ bool Draw(Batches& batches, const Surface& surface, const gp_Trsf& placement)
     if (mesh.IsNull() || !mesh->NbTriangles()) return false;
     const gp_Trsf at = placement * in.Transformation();
     const bool reversed = surface.face.Orientation() == TopAbs_REVERSED, mirrored = at.IsNegative();
-    batches.Begin(mesh->NbNodes());
+    batches.Begin(mesh->NbNodes(), surface.color.a < 255);
     for (int i = 1; i <= mesh->NbNodes(); i++)
     {
         gp_Dir normal = mesh->HasNormals() ? mesh->Normal(i) : gp_Dir(0, 0, 1);
@@ -501,7 +501,7 @@ void Run(const std::wstring& path, const std::wstring& extension)
             size_t index = parts.size();
             const auto same = known.equal_range(shape.TShape().get());
             for (auto it = same.first; it != same.second; ++it)
-                if (it->second.shape.IsEqual(shape) && it->second.color.r == color.r && it->second.color.g == color.g && it->second.color.b == color.b)
+                if (it->second.shape.IsEqual(shape) && it->second.color == color)
                     index = it->second.part;
             if (index == parts.size())
             {

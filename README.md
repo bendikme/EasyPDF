@@ -108,7 +108,9 @@ follows every kind of link a PDF can hold.
   window and stays on this computer. It is shown as surfaces, wireframe, surfaces and edges, with
   hidden lines removed or as triangles, in perspective or orthographic, with shadows or without;
   the choice is kept for the next model. This is a tessellated preview for visual review.
-  Properties, annotations and transparency from the CAD authoring program are not reproduced.
+  Properties and annotations from the CAD authoring program are not reproduced. Transparency is,
+  where the file has it: STEP, IGES and IFC can say how solid a colour is, but not every program writes
+  it, and the graphics SolidWorks saves in its own files have no colours.
   Showing a model requires WebGL 2.
 - **Large STEP and IFC files.** STEP, IGES, BREP and IFC files are read by `EasyPDF.ModelReader.exe`,
   a 64-bit program of its own built on Open CASCADE and web-ifc, with a bar that shows how far it has come. It has

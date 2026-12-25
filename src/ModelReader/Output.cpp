@@ -151,19 +151,26 @@ Source::int_type Source::underflow()
     return traits_type::to_int_type(*gptr());
 }
 
-void Batches::Begin(size_t points)
+uint8_t Solidity(double alpha)
 {
-    if (_xyz.size() / 3 + points > BatchPoints) FlushTriangles();
-    _first = static_cast<uint32_t>(_xyz.size() / 3);
+    if (!(alpha < 0.99)) return 255;
+    return static_cast<uint8_t>(std::lround(std::max(alpha, 0.1) * 255));
+}
+
+void Batches::Begin(size_t points, bool seeThrough)
+{
+    _now = seeThrough ? &_clear : &_solid;
+    if (_now->xyz.size() / 3 + points > BatchPoints) FlushTriangles(*_now);
+    _now->first = static_cast<uint32_t>(_now->xyz.size() / 3);
 }
 
 void Batches::Add(const Point& point, const Point& normal, Color color)
 {
-    Put(_xyz, point);
+    Put(_now->xyz, point);
     const double size = std::sqrt(normal.x * normal.x + normal.y * normal.y + normal.z * normal.z);
     const double scale = size > 0 ? 32767 / size : 0;
-    for (const double n : {normal.x, normal.y, normal.z, 0.0}) _normals.push_back(static_cast<int16_t>(std::lround(n * scale)));
-    for (const uint8_t c : {color.r, color.g, color.b, uint8_t(255)}) _rgba.push_back(c);
+    for (const double n : {normal.x, normal.y, normal.z, 0.0}) _now->normals.push_back(static_cast<int16_t>(std::lround(n * scale)));
+    for (const uint8_t c : {color.r, color.g, color.b, color.a}) _now->rgba.push_back(c);
 }
 
 void Batches::Line(const Point& from, const Point& to)
@@ -175,7 +182,8 @@ void Batches::Line(const Point& from, const Point& to)
 
 void Batches::Flush()
 {
-    FlushTriangles();
+    FlushTriangles(_solid);
+    FlushTriangles(_clear);
     FlushLines();
 }
 
@@ -187,19 +195,19 @@ void Batches::Put(std::vector<float>& to, const Point& p)
     for (const double v : {p.x - _origin.x, p.y - _origin.y, p.z - _origin.z}) to.push_back(static_cast<float>(v));
 }
 
-void Batches::FlushTriangles()
+void Batches::FlushTriangles(Batch& batch)
 {
-    if (!_indices.empty())
+    if (!batch.indices.empty())
     {
-        const uint32_t counts[2] = {static_cast<uint32_t>(_xyz.size() / 3), static_cast<uint32_t>(_indices.size())};
-        Send(Triangles, {{counts, sizeof counts}, {_xyz.data(), _xyz.size() * 4}, {_indices.data(), _indices.size() * 4},
-                         {_normals.data(), _normals.size() * 2}, {_rgba.data(), _rgba.size()}});
+        const uint32_t counts[2] = {static_cast<uint32_t>(batch.xyz.size() / 3), static_cast<uint32_t>(batch.indices.size())};
+        Send(Triangles, {{counts, sizeof counts}, {batch.xyz.data(), batch.xyz.size() * 4}, {batch.indices.data(), batch.indices.size() * 4},
+                         {batch.normals.data(), batch.normals.size() * 2}, {batch.rgba.data(), batch.rgba.size()}});
     }
-    _sent += _indices.size() / 3;
-    _xyz.clear();
-    _indices.clear();
-    _normals.clear();
-    _rgba.clear();
+    _sent += batch.indices.size() / 3;
+    batch.xyz.clear();
+    batch.indices.clear();
+    batch.normals.clear();
+    batch.rgba.clear();
 }
 
 void Batches::FlushLines()
