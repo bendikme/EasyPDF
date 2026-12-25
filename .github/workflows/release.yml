@@ -95,8 +95,8 @@ jobs:
           $notes | Out-File -FilePath (Join-Path $env:RUNNER_TEMP 'release-notes.md') -Encoding utf8
           Get-Content (Join-Path $env:RUNNER_TEMP 'release-notes.md')
 
-      # Building Open CASCADE and web-ifc for the model reader takes about half an hour. GitHub keeps this for a
-      # week, so it mostly saves the time when a release is run once more.
+      # Building Open CASCADE and web-ifc for the model reader takes half an hour or more. libraries.yml
+      # keeps them ready on main, under this same name.
       - name: Keep Open CASCADE and web-ifc
         uses: actions/cache@v4
         with:

@@ -1,0 +1,43 @@
+name: Libraries
+
+# Builds Open CASCADE and web-ifc for the model reader ahead of a release, which otherwise waits half
+# an hour for them. A tag can only use what was kept by its own runs or by the main branch, so
+# they are kept here, on main, under the same name as in release.yml. GitHub throws away what nobody
+# has used for a week: twice a week they are looked up, and built again if they are gone.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'build/model-reader.ps1'
+      - 'build/*.patch'
+      - '.github/workflows/libraries.yml'
+  schedule:
+    - cron: '23 3 * * 1,4'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: libraries
+  cancel-in-progress: false
+
+jobs:
+  libraries:
+    runs-on: windows-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Keep Open CASCADE and web-ifc
+        id: kept
+        uses: actions/cache@v4
+        with:
+          path: ~/AppData/Local/EasyPDF.Build
+          key: occt-${{ hashFiles('build/model-reader.ps1', 'build/*.patch') }}
+
+      - name: Build them
+        if: steps.kept.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: ./build/model-reader.ps1
