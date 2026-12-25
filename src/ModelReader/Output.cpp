@@ -47,9 +47,9 @@ void Send(uint32_t kind, std::initializer_list<Piece> pieces)
     if (kind != Triangles && kind != Lines && fflush(output)) ExitProcess(2);
 }
 
-void SendDone(uint32_t triangles, size_t placed, uint32_t unread, uint32_t leftOut)
+void SendDone(uint32_t triangles, size_t placed, uint32_t unread, uint32_t leftOut, uint32_t unit)
 {
-    const uint32_t done[4] = {triangles, static_cast<uint32_t>(placed), unread, leftOut};
+    const uint32_t done[5] = {triangles, static_cast<uint32_t>(placed), unread, leftOut, unit};
     Send(Done, {{done, sizeof done}});
 }
 
@@ -149,6 +149,44 @@ Source::int_type Source::underflow()
     if (!got) return traits_type::eof();
     setg(_buffer.data(), _buffer.data(), _buffer.data() + got);
     return traits_type::to_int_type(*gptr());
+}
+
+int32_t Tree::Add(std::string name, int32_t parent, int32_t part)
+{
+    _nodes.push_back({std::move(name), parent, part});
+    return static_cast<int32_t>(_nodes.size() - 1);
+}
+
+void Tree::Send(const std::function<bool(int32_t)>& drawn) const
+{
+    // Parents come before what is in them: from the end, whatever is wanted wants its parent.
+    std::vector<int32_t> place(_nodes.size(), None);
+    for (size_t i = _nodes.size(); i--;)
+    {
+        if (_nodes[i].part != None && drawn(_nodes[i].part)) place[i] = 0;
+        if (place[i] != None && _nodes[i].parent != None) place[_nodes[i].parent] = 0;
+    }
+    std::string names, parents, parts;
+    int32_t count = 0;
+    for (size_t i = 0; i < _nodes.size(); i++)
+    {
+        if (place[i] == None) continue;
+        place[i] = count++;
+        const Node& node = _nodes[i];
+        names += names.empty() ? "\"" : ",\"";
+        for (const char c : node.name)
+        {
+            char code[8];
+            if (c == '"' || c == '\\') (names += '\\') += c;
+            else if (static_cast<unsigned char>(c) < 32) names.append(code, snprintf(code, sizeof code, "\\u%04x", c));
+            else names += c;
+        }
+        names += '"';
+        (parents += parents.empty() ? "" : ",") += std::to_string(node.parent == None ? None : place[node.parent]);
+        (parts += parts.empty() ? "" : ",") += std::to_string(node.part != None && drawn(node.part) ? node.part : None);
+    }
+    const std::string json = "{\"names\":[" + names + "],\"parents\":[" + parents + "],\"parts\":[" + parts + "]}";
+    ::Send(Structure, {{json.data(), json.size()}});
 }
 
 uint8_t Solidity(double alpha)

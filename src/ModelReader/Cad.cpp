@@ -40,6 +40,7 @@
 #include <Standard_Failure.hxx>
 #include <Standard_OutOfMemory.hxx>
 #include <Standard_Version.hxx>
+#include <TDataStd_Name.hxx>
 #include <TDocStd_Document.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
@@ -149,6 +150,7 @@ struct Placed
 {
     size_t part;
     gp_Trsf at;
+    int32_t number; // among all that are placed, left out or not
 };
 
 uint8_t Byte(double linear)
@@ -164,6 +166,23 @@ bool ColorOf(const XCAFPrs_Style& style, Color& color)
     const Quantity_Color& c = style.GetColorSurf();
     color = {Byte(c.Red()), Byte(c.Green()), Byte(c.Blue()), Solidity(style.GetColorSurfRGBA().Alpha())};
     return true;
+}
+
+/// What a part is called: by its own name rather than its place's, which is a number more often than not.
+std::string NameOf(const XCAFPrs_DocumentNode& node)
+{
+    for (const TDF_Label& label : {node.RefLabel, node.Label})
+    {
+        Handle(TDataStd_Name) name;
+        if (label.IsNull() || !label.FindAttribute(TDataStd_Name::GetID(), name)) continue;
+        const TCollection_ExtendedString& text = name->Get();
+        std::string utf8(text.LengthOfCString() + 1, '\0');
+        Standard_PCharacter to = utf8.data();
+        utf8.resize(text.ToUTF8CString(to));
+        utf8.erase(0, utf8.find_first_not_of(' ') == std::string::npos ? utf8.size() : utf8.find_first_not_of(' '));
+        if (!utf8.empty()) return utf8;
+    }
+    return "?";
 }
 
 double SizeOf(const TopoDS_Shape& shape)
@@ -431,6 +450,7 @@ void Run(const std::wstring& path, const std::wstring& extension)
     std::vector<Part> parts;
     std::vector<Placed> placed;
     bool heal = false;
+    Tree tree;
     uint32_t unread = 0;
     Handle(TDocStd_Document) document = new TDocStd_Document("BinXCAF");
     if (extension == L"brep")
@@ -438,7 +458,8 @@ void Run(const std::wstring& path, const std::wstring& extension)
         TopoDS_Shape shape;
         if (!BRepTools::Read(shape, file.c_str(), BRep_Builder()) || shape.IsNull()) Fail(NotReadable);
         parts.push_back(ReadPart(TDF_Label(), shape, XCAFPrs_Style()));
-        placed.push_back({0, gp_Trsf()});
+        placed.push_back({0, gp_Trsf(), 0});
+        tree.Add(file.substr(file.find_last_of("\\/") + 1), Tree::None, 0);
     }
     else
     {
@@ -448,7 +469,7 @@ void Run(const std::wstring& path, const std::wstring& extension)
         {
             IGESCAFControl_Reader reader;
             reader.SetColorMode(true);
-            reader.SetNameMode(false);
+            reader.SetNameMode(true);
             reader.SetLayerMode(false);
             if (reader.ReadFile(file.c_str()) != IFSelect_RetDone) Fail(NotReadable);
             Report(Loaded);
@@ -456,11 +477,11 @@ void Run(const std::wstring& path, const std::wstring& extension)
         }
         else
         {
-            // Only what is drawn: no names, layers, dimensions, notes or stored views.
+            // Only what is shown: no layers, dimensions, notes or stored views.
             // Never deleted: taking the file's millions of entities apart is time for nothing.
             auto& reader = *new STEPCAFControl_Reader();
             reader.SetColorMode(true);
-            reader.SetNameMode(false);
+            reader.SetNameMode(true);
             reader.SetLayerMode(false);
             reader.SetPropsMode(false);
             reader.SetMetaMode(false);
@@ -491,9 +512,17 @@ void Run(const std::wstring& path, const std::wstring& extension)
         // A part is known by its shape and the colour it is given where it is placed.
         struct Known { TopoDS_Shape shape; Color color; size_t part; };
         std::unordered_multimap<const void*, Known> known;
-        for (XCAFPrs_DocumentExplorer nodes(document, XCAFPrs_DocumentExplorerFlags_OnlyLeafNodes); nodes.More(); nodes.Next())
+        std::vector<int32_t> inside; // the assemblies we are in, outermost first
+        for (XCAFPrs_DocumentExplorer nodes(document, XCAFPrs_DocumentExplorerFlags_None); nodes.More(); nodes.Next())
         {
             const XCAFPrs_DocumentNode& node = nodes.Current();
+            inside.resize(std::min<size_t>(inside.size(), nodes.CurrentDepth()));
+            const int32_t parent = inside.empty() ? Tree::None : inside.back();
+            if (node.IsAssembly)
+            {
+                inside.push_back(tree.Add(NameOf(node), parent));
+                continue;
+            }
             const TopoDS_Shape shape = XCAFDoc_ShapeTool::GetShape(node.RefLabel);
             if (shape.IsNull() || !node.Style.IsVisible()) continue;
             Color color;
@@ -508,7 +537,9 @@ void Run(const std::wstring& path, const std::wstring& extension)
                 parts.push_back(ReadPart(node.RefLabel, shape, node.Style));
                 known.emplace(shape.TShape().get(), Known{shape, color, index});
             }
-            placed.push_back({index, node.Location.Transformation()});
+            const auto number = static_cast<int32_t>(placed.size());
+            tree.Add(NameOf(node), parent, number);
+            placed.push_back({index, node.Location.Transformation(), number});
         }
     }
     Trace("Parts found");
@@ -567,14 +598,18 @@ void Run(const std::wstring& path, const std::wstring& extension)
     for (const Placed& p : placed)
         for (const Body& body : parts[p.part].bodies)
         {
-            batches.Part(&p - placed.data());
+            batches.Part(p.number);
             if (!body.triangles && !body.surfaces.empty()) unread++;
             for (const Surface& surface : body.surfaces) bare += !Draw(batches, surface, p.at);
             for (const Edge& edge : body.edges) Draw(batches, edge, p.at);
         }
     batches.Flush();
     if (!batches.TriangleCount()) Fail(NothingToDraw);
-    SendDone(batches.TriangleCount(), placed.size(), unread, leftOut);
+    std::vector<bool> drawn(placed.size() + leftOut);
+    for (const Placed& p : placed) drawn[p.number] = true;
+    tree.Send([&](int32_t part) { return drawn[part]; });
+    // Open CASCADE makes millimetres of whatever a file is in.
+    SendDone(batches.TriangleCount(), placed.size(), unread, leftOut, 1);
     Trace("Sent");
     std::cerr << parts.size() << " parts placed " << placed.size() << " times, " << batches.TriangleCount() << " triangles, " << bare << " faces without, "
               << unread << " bodies or files unread, " << leftOut << " parts left out\n";

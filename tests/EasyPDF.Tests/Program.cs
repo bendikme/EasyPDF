@@ -54,7 +54,7 @@ public static partial class Program
         // A plant of hundreds of megabytes takes a minute, on a slow computer several.
         PumpUntil(Shown, "model preview", 600000);
         Console.WriteLine("Model controls ready: " + Path.GetFileName(path) + " " +
-            Await(view.ExecuteScriptAsync("document.querySelector('[role=status]').textContent")) + $" after {started.Elapsed.TotalSeconds:0.0} s, {stages.Count} stages of progress");
+            Await(view.ExecuteScriptAsync("document.querySelector('footer [role=status]').textContent")) + $" after {started.Elapsed.TotalSeconds:0.0} s, {stages.Count} stages of progress");
         Pump(500);
         Picture("shown");
         if (pictures is not null)
@@ -81,8 +81,8 @@ public static partial class Program
         Console.WriteLine("Pack and Go offered: " + Await(view.ExecuteScriptAsync("!document.querySelector('#pack-and-go').hidden")));
         Await(window.OpenArchive(archive));
         PumpUntil(() => Await(view.ExecuteScriptAsync("document.body.dataset.shown")) == "\"2\"", "model preview with Pack and Go", 30000);
-        Console.WriteLine("With Pack and Go: " + Await(view.ExecuteScriptAsync("document.querySelector('[role=status]').textContent")) +
-            " | unresolved: " + Await(view.ExecuteScriptAsync("document.querySelector('[role=status]').title")));
+        Console.WriteLine("With Pack and Go: " + Await(view.ExecuteScriptAsync("document.querySelector('footer [role=status]').textContent")) +
+            " | unresolved: " + Await(view.ExecuteScriptAsync("document.querySelector('footer [role=status]').title")));
         return 0;
     }
 

@@ -6,7 +6,7 @@ await build({ entryPoints: ["viewer.js"], bundle: true, format: "esm", minify: t
 await build({ entryPoints: ["solidworks.js"], bundle: true, format: "iife", globalName: "SolidWorksPreview",
   minify: true, outfile: "dist/solidworks.js" });
 copyFileSync("node_modules/xmlchars/LICENSE", "dist/license.xmlchars.txt");
-for (const file of ["license.sldprt-export.txt", "license.saxes.txt", "worker.js", "desktop.js", "index.html"]) copyFileSync(file, "dist/" + file);
+for (const file of ["license.sldprt-export.txt", "license.saxes.txt", "worker.js", "desktop.js", "tree.js", "index.html"]) copyFileSync(file, "dist/" + file);
 for (const file of ["occt-import-js.js", "occt-import-js.wasm", "license.occt.txt", "license.occt-import-js.txt"])
   copyFileSync("node_modules/occt-import-js/dist/" + file, "dist/" + file);
 for (const file of ["web-ifc-api-iife.js", "web-ifc.wasm"])

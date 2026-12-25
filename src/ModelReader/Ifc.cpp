@@ -8,6 +8,7 @@
 #include "Output.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <iostream>
 #include <memory>
@@ -197,6 +198,78 @@ size_t Total(const std::vector<Placed>& placed)
     return total;
 }
 
+/// The elements in the storeys, buildings and assemblies the file has them in.
+void SendStructure(webifc::parsing::IfcLoader& loader, const webifc::schema::IfcSchemaManager& schema, const std::vector<uint32_t>& elements, const std::vector<bool>& drawn)
+{
+    using namespace webifc;
+    std::unordered_map<uint32_t, uint32_t> parentOf;
+    std::unordered_map<uint32_t, std::vector<uint32_t>> inside;
+    std::vector<uint32_t> outermost;
+    const auto relate = [&](uint32_t type, uint32_t one, uint32_t many)
+    {
+        for (const uint32_t line : loader.GetExpressIDsWithType(type))
+        {
+            loader.MoveToArgumentOffset(line, one);
+            const uint32_t parent = loader.GetRefArgument();
+            loader.MoveToArgumentOffset(line, many);
+            for (const uint32_t at : loader.GetSetArgument())
+            {
+                const uint32_t child = loader.GetRefArgument(at);
+                if (child != parent && parentOf.emplace(child, parent).second) inside[parent].push_back(child);
+            }
+        }
+    };
+    relate(schema::IFCRELAGGREGATES, 4, 5);
+    relate(schema::IFCRELCONTAINEDINSPATIALSTRUCTURE, 5, 4);
+    relate(schema::IFCRELNESTS, 4, 5);
+    std::unordered_map<uint32_t, int32_t> partOf;
+    for (size_t i = 0; i < elements.size(); i++) partOf.emplace(elements[i], static_cast<int32_t>(i));
+    for (const auto& [parent, children] : inside)
+        if (!parentOf.contains(parent)) outermost.push_back(parent);
+    std::sort(outermost.begin(), outermost.end());
+
+    const auto name = [&](uint32_t id)
+    {
+        // The name, or what it is an example of, or at least what kind of thing it is.
+        for (const uint32_t argument : {2u, 4u})
+        {
+            if (!loader.IsValidExpressID(id)) break;
+            loader.MoveToArgumentOffset(id, argument);
+            if (loader.GetTokenType() != parsing::IfcTokenType::STRING) continue;
+            loader.StepBack();
+            std::string text = loader.GetDecodedStringArgument();
+            if (text.find_first_not_of(' ') != std::string::npos) return text;
+        }
+        std::string type = schema.IfcTypeCodeToType(loader.GetLineType(id));
+        if (type.starts_with("IFC")) type.erase(0, 3);
+        for (size_t i = 1; i < type.size(); i++) type[i] = static_cast<char>(std::tolower(static_cast<unsigned char>(type[i])));
+        return type;
+    };
+    Tree tree;
+    std::unordered_map<uint32_t, bool> seen;
+    // With a list of what is left rather than itself: a file can be as deep as it likes, or go in rings.
+    std::vector<std::pair<uint32_t, int32_t>> left;
+    const auto take = [&](uint32_t root)
+    {
+        left.push_back({root, Tree::None});
+        while (!left.empty())
+        {
+            const auto [id, parent] = left.back();
+            left.pop_back();
+            if (!seen.emplace(id, true).second) continue;
+            const auto part = partOf.find(id);
+            const auto children = inside.find(id);
+            const int32_t node = tree.Add(name(id), parent, part == partOf.end() ? Tree::None : part->second);
+            if (children != inside.end())
+                for (auto child = children->second.rbegin(); child != children->second.rend(); ++child) left.push_back({*child, node});
+        }
+    };
+    for (const uint32_t root : outermost) take(root);
+    for (const uint32_t element : elements)
+        if (!seen.contains(element)) take(element);
+    tree.Send([&](int32_t part) { return drawn[part]; });
+}
+
 double ScaleOf(const glm::dmat4& at)
 {
     return std::max({glm::length(dvec3(at[0])), glm::length(dvec3(at[1])), glm::length(dvec3(at[2]))});
@@ -289,6 +362,8 @@ void ReadIfc(const std::wstring& path)
         processor.Clear(true);
     });
     if (placed.empty()) Fail(NothingToDraw);
+    // The workers leave them in whatever order they were done.
+    std::stable_sort(placed.begin(), placed.end(), [](const Placed& a, const Placed& b) { return a.element < b.element; });
     Trace("Shapes made");
 
     // The size of it all, by the shapes' boxes.
@@ -377,7 +452,17 @@ void ReadIfc(const std::wstring& path)
     }
     batches.Flush();
     if (!batches.TriangleCount()) Fail(NothingToDraw);
-    SendDone(batches.TriangleCount(), placed.size(), unread, leftOut);
+    std::vector<bool> drawn(elements.size());
+    for (const Placed& p : placed)
+        if (!p.shape->drawnCorners.empty()) drawn[p.element] = true;
+    try
+    {
+        SendStructure(loader, schema, elements, drawn);
+    }
+    catch (const std::bad_alloc&) { throw; }
+    catch (const std::exception& ex) { std::cerr << "No structure: " << ex.what() << "\n"; }
+    // The engine makes metres of whatever a file is in.
+    SendDone(batches.TriangleCount(), placed.size(), unread, leftOut, 1000);
     Trace("Sent");
     std::cerr << elements.size() << " elements, " << used.size() << " shapes placed " << placed.size() << " times, " << batches.TriangleCount() << " triangles, "
               << unread << " elements unread, " << leftOut << " shapes left out, " << workers << " workers\n";

@@ -37,6 +37,27 @@ test("recent configuration, nested transforms, repeated instances, hidden and un
   assert.deepEqual([...result.parts[0].geometry.indices],[0,1,2,1,3,2]);
 });
 
+test("parts saved inside their assembly, and gaps where components were deleted",async () => {
+  const at = ' swTransform="1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1"/>';
+  const xml = Buffer.from('<swSolidWorks><swFile id="1" swDocType="PART"/><swFile id="2" swDocType="ASSEMBLY"/>'+
+    '<swModel id="P" swFileRef="1"/><swModel id="N" swFileRef="2" swName="Inner">'+
+    '<swReference swName="Plate^Inner_Root" swModelRef="P" swReferenceNumber="1"'+at+
+    '<swReference swName="Plate^Inner_Root" swModelRef="P" swReferenceNumber="2"'+at+'</swModel>'+
+    '<swModel id="R" swFileRef="2" swName="Root"><swReference swModelRef="N" swName="Inner^Root" swReferenceNumber="1"'+at+'</swModel>'+
+    '<swConfiguration swName="Test" swMostRecentConfiguration="YES" swModelRef="R"/></swSolidWorks>');
+  // The directory calls the parent by its whole name. The second entry is number 9, not 2.
+  const dir = join(words(2,1,2, 1),encoded("Inner^Root-1@Root/Plate^Inner_Root-1@Inner^Root"),
+    words(0,0,0, 0,0, 17,10),encoded("chunk"),words(7, 9),encoded("Inner^Root-1@Root/Plate^Inner_Root-2@Inner^Root"),
+    words(0,0,0, 17,10, 18,10),encoded(""),words(0));
+  const seen = [];
+  const result = await readSolidWorks(join(Buffer.alloc(8),block("swXmlContents/COMPINSTANCETREE",xml),
+    block("FaceTessellations/Directory",dir),block("FaceTessellations/chunk",join(words(7,17,10,1),strip))),"sldasm",{ progress:share => seen.push(share) });
+  assert.equal(result.missing,0);
+  assert.equal(result.parts.length,2);
+  assert.deepEqual(result.structure,{ names:["Root","Inner","Plate","Plate"], parents:[-1,0,1,1], parts:[-1,-1,0,1] });
+  assert.deepEqual(seen,[0]);
+});
+
 test("part graphics are bounded and checked for corruption",async () => {
   const bytes = join(Buffer.alloc(8),block("Contents/DisplayLists",strip));
   assert.equal((await readSolidWorks(bytes,"sldprt")).parts.length,1);

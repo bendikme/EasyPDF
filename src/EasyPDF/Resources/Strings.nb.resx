@@ -499,6 +499,81 @@ Detaljene står i {1}.</value>
   <data name="Model_PartsShowAll" xml:space="preserve">
     <value>Vis alt igjen</value>
   </data>
+  <data name="Model_PartZoom" xml:space="preserve">
+    <value>Zoom til</value>
+  </data>
+  <data name="Model_PartShow" xml:space="preserve">
+    <value>Vis</value>
+  </data>
+  <data name="Model_Structure" xml:space="preserve">
+    <value>Struktur</value>
+  </data>
+  <data name="Model_Search" xml:space="preserve">
+    <value>Søk</value>
+  </data>
+  <data name="Model_NoMatch" xml:space="preserve">
+    <value>Ingen treff</value>
+  </data>
+  <data name="Model_Measure" xml:space="preserve">
+    <value>Mål</value>
+  </data>
+  <data name="Model_MeasureRemove" xml:space="preserve">
+    <value>Fjern</value>
+  </data>
+  <data name="Model_MeasureClear" xml:space="preserve">
+    <value>Fjern alle</value>
+  </data>
+  <data name="Model_MeasureClose" xml:space="preserve">
+    <value>Avslutt måling (Esc)</value>
+  </data>
+  <data name="Model_Distance" xml:space="preserve">
+    <value>Avstand</value>
+  </data>
+  <data name="Model_Angle" xml:space="preserve">
+    <value>Vinkel</value>
+  </data>
+  <data name="Model_Diameter" xml:space="preserve">
+    <value>Diameter</value>
+  </data>
+  <data name="Model_Snap" xml:space="preserve">
+    <value>Fest til</value>
+  </data>
+  <data name="Model_SnapAuto" xml:space="preserve">
+    <value>Automatisk</value>
+  </data>
+  <data name="Model_SnapCorner" xml:space="preserve">
+    <value>Hjørne</value>
+  </data>
+  <data name="Model_SnapMiddle" xml:space="preserve">
+    <value>Midt på kant</value>
+  </data>
+  <data name="Model_SnapCentre" xml:space="preserve">
+    <value>Senter</value>
+  </data>
+  <data name="Model_SnapEdge" xml:space="preserve">
+    <value>Kant</value>
+  </data>
+  <data name="Model_SnapFace" xml:space="preserve">
+    <value>Midt på flate</value>
+  </data>
+  <data name="Model_ClickFirst" xml:space="preserve">
+    <value>Klikk første punkt</value>
+  </data>
+  <data name="Model_ClickNext" xml:space="preserve">
+    <value>Klikk andre punkt</value>
+  </data>
+  <data name="Model_ClickCorner" xml:space="preserve">
+    <value>Klikk hjørnet</value>
+  </data>
+  <data name="Model_ClickSide" xml:space="preserve">
+    <value>Klikk første side</value>
+  </data>
+  <data name="Model_ClickOther" xml:space="preserve">
+    <value>Klikk andre side</value>
+  </data>
+  <data name="Model_ClickRound" xml:space="preserve">
+    <value>Klikk en rund kant</value>
+  </data>
   <data name="Model_Hint" xml:space="preserve">
     <value>Dra for å snu, dra med høyre knapp for å flytte, rull for å zoome</value>
   </data>

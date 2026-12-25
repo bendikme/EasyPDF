@@ -14,8 +14,12 @@
 //                Last, uint32 part and uint32 first corner for each part in it
 //   5 lines      uint32 points, uint32 parts, then float xyz[3] for each point, two and two a piece of
 //                the parts' edges, and uint32 part and uint32 first point for each part in it
+//   6 structure  UTF-8 JSON: { names: [], parents: [], parts: [] }, one of each for every assembly and
+//                part, those before what is in them. parents: a place in the list or -1; parts: the
+//                number the part's triangles have, or -1
 //   3 done       uint32 triangles, uint32 parts placed, uint32 bodies and files that could not be read,
-//                uint32 parts left out because the model is larger than can be drawn
+//                uint32 parts left out because the model is larger than can be drawn,
+//                uint32 millimetres in one of the points' units
 //   4 failed     uint32 reason: 1 not readable, 2 nothing to draw, 3 out of memory
 // Standard input is only watched: it closes when EasyPDF closes the window, or is gone, and the
 // reader then stops wherever it is. Standard error is for the log.

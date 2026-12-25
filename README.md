@@ -107,8 +107,19 @@ follows every kind of link a PDF can hold.
   right-drag to pan, scroll to zoom and press Home to fit. The model opens in a separate
   window and stays on this computer. It is shown as surfaces, wireframe, surfaces and edges, with
   hidden lines removed or as triangles, in perspective or orthographic, with shadows or without;
-  the choice is kept for the next model. Right-click a part to hide it, or to see through it or not;
-  the same menu shows everything again. This is a tessellated preview for visual review.
+  the choice is kept for the next model. Beside it is the model's
+  structure, with its assemblies and parts by name, and a search. Point at a part or a branch in either
+  place and it lights up in both; click to select it, double-click or press F to zoom to it, and
+  right-click (or press H) to hide it, or to see through it or not. The same menu shows everything
+  again. However many parts there are, the graphics card looks up how each is to be shown, so all of
+  them take no longer than one, and only the rows of the structure that are in sight exist.
+- **Measuring.** Press M, or Measure. The pointer holds on to corners, the middle of an edge, the centre
+  of a circle or a flat face, edges and surfaces, and shows in green what it has; what is behind
+  something is left alone. Two clicks measure a distance, with how far it is along each axis; three an
+  angle; one click on a round edge its diameter. A measurement stays until its × is clicked. STEP is
+  shown to a thousandth of a millimetre, SolidWorks to a hundredth and IFC to a tenth: the last two hold
+  triangles, not the surfaces themselves.
+- **3D details.** This is a tessellated preview for visual review.
   Properties and annotations from the CAD authoring program are not reproduced. Transparency is,
   where the file has it: STEP, IGES and IFC can say how solid a colour is, but not every program writes
   it, and the graphics SolidWorks saves in its own files have no colours.
@@ -126,7 +137,8 @@ follows every kind of link a PDF can hold.
   triangles, often more than anyone sees: above eight million, each shape is made of fewer, by the
   smallest step that is enough - under a millimetre for that plant of 180 metres. IFC files can be
   up to 4 GB.
-- **SolidWorks files** are read in the window itself, up to 2 GB and eight million triangles.
+- **SolidWorks files** are read in the window itself, up to 2 GB. Of a model of more than twelve
+  million triangles the smallest parts are left out and counted.
 - **SolidWorks assemblies and parts.** The preview reads the graphics embedded in the file.
   It uses the saved assembly configuration and skips hidden and suppressed components. No external
   references are opened. If a visible component cannot be placed, the viewer reports a partial

@@ -28,6 +28,9 @@ internal sealed class ModelReader : IDisposable
 
         /// <summary><see cref="Message.Data"/>: the parts' edges, float xyz for both ends of each piece.</summary>
         Lines = 5,
+
+        /// <summary><see cref="Message.Data"/>: what the model is made of, as JSON.</summary>
+        Structure = 6,
     }
 
     internal enum Failure
@@ -48,6 +51,9 @@ internal sealed class ModelReader : IDisposable
 
         /// <summary>With <see cref="Kind.Done"/>: small parts left out of a model larger than can be drawn.</summary>
         public int LeftOut => Number(3);
+
+        /// <summary>With <see cref="Kind.Done"/>: how many millimetres one of the points' units is.</summary>
+        public int Unit => Number(4);
 
         private int Number(int index) => (int)BinaryPrimitives.ReadUInt32LittleEndian(Data.Span[(index * 4)..]);
     }

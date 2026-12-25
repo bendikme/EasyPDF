@@ -5,6 +5,7 @@
 import { SaxesParser } from "saxes";
 import { baseName, crc32, readArchive } from "./packandgo.js";
 export { archiveLimits, readArchive } from "./packandgo.js";
+export { finish } from "./finish.js";
 
 const identity = [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1];
 const utf16 = new TextDecoder("utf-16le");
@@ -19,7 +20,7 @@ const listed = 200;
 // before trusting the header or allocating space for subsequent streams.
 function streams(bytes) {
   const v = view(bytes), blocks = new Map();
-  let budget = 256 << 20;
+  let budget = 4 * 2**30;
   for (let i=8; i+26 <= bytes.length; i++) {
     if (bytes[i] !== 20 || word(v,i) !== 0x60014 || v.getUint16(i+4,true) !== 8) continue;
     const n = word(v,i+22), start = i+26+n, end = start+word(v,i+14);
@@ -34,7 +35,7 @@ function streams(bytes) {
     if (!blocks.has(key)) blocks.set(key, { start, end, size:word(v,i+18), crc:word(v,i+10) });
     i = end-1;
   }
-  return async (name, max = 192 << 20) => {
+  return async (name, max = 1 << 30) => {
     const block = blocks.get(name);
     if (!block) return null;
     const { start,end,size,crc } = block;
@@ -71,7 +72,7 @@ function instances(xml) {
   let current, config, nodes=0, depth=0;
   parser.on("doctype", () => check(false));
   parser.on("opentag", ({name,attributes:a}) => {
-    check(++nodes <= 100000 && ++depth <= 64);
+    check(++nodes <= 4000000 && ++depth <= 64);
     if (name === "swFile") files.set(a.id,{ type:a.swDocType, name:baseName(a.swPath).slice(0,260) });
     if (name === "swModel") {
       current = { name:a.swName, file:a.swFileRef, configuration:a.swConfigurationName, refs:[] };
@@ -82,17 +83,23 @@ function instances(xml) {
   });
   parser.on("closetag", ({name}) => { depth--; if (name === "swModel") current = null; });
   parser.write(utf8.decode(xml)).close();
-  const parts = [], unresolved = [];
+  const parts = [], unresolved = [], structure = { names:[], parents:[], parts:[] };
   let missing=0, visited=0;
   const skip = (name, file, configuration, reason) => {
     missing++;
     if (unresolved.length < listed) unresolved.push({ name:String(name ?? "").slice(0,300), file, configuration, reason });
   };
-  function walk(model, prefix, parent, level) {
+  // "Bracket^Frame_Line" is Bracket, saved inside Frame, inside Line.
+  const node = (name, parent, part) => {
+    structure.names.push(String(name ?? "?").split("^")[0]);
+    structure.parents.push(parent);
+    return structure.parts.push(part) - 1;
+  };
+  function walk(model, prefix, parent, level, inside) {
     check(level <= 24 && prefix.length <= 4096);
     if (!model?.refs.length) { skip(prefix.slice(0,-1) || model?.name, files.get(model?.file)?.name, model?.configuration, "empty"); return; }
     for (const ref of model.refs) {
-      check(++visited <= 20000);
+      check(++visited <= 1000000);
       if (ref.swSuppressed === "YES" || ref.swHidden === "YES") continue;
       const child = models.get(ref.swModelRef);
       const matrix = transform(ref.swTransform,parent);
@@ -101,13 +108,17 @@ function instances(xml) {
       const configuration = (ref.swConfigurationName ?? child?.configuration)?.slice(0,100);
       if (!child || !matrix) { skip(path, file?.name, configuration, "reference"); continue; }
       check(path.length <= 4096);
-      if (file?.type === "ASSEMBLY") walk(child,path+"/",matrix,level+1);
-      else if (file?.type === "PART") parts.push({ path, matrix, model:ref.swModelRef, number:visited, file:file.name, configuration });
+      if (file?.type === "ASSEMBLY") walk(child,path+"/",matrix,level+1,node(ref.swName,inside,-1));
+      else if (file?.type === "PART") {
+        node(ref.swName,inside,parts.length);
+        parts.push({ path, matrix, model:ref.swModelRef, number:visited, index:parts.length, file:file.name, configuration });
+      }
       else skip(path, file?.name, configuration, "reference");
     }
   }
-  walk(models.get(config?.swModelRef),"",identity,0);
-  return { parts, missing, unresolved, configuration:config?.swName?.slice(0,100) };
+  const top = models.get(config?.swModelRef);
+  walk(top,"",identity,0,node(top?.name,-1,-1));
+  return { parts, missing, unresolved, structure, configuration:config?.swName?.slice(0,100) };
 }
 
 // An instance is "name-1@parent/name-2@parent": the parent of each is the one before it. A part saved
@@ -122,7 +133,7 @@ function table(v, pos, end) {
     if (pos+16>end || word(v,pos)!==size || word(v,pos+4)!==kind || word(v,pos+8)!==2) return;
     const n = word(v,pos+12);
     starts.push(pos+16); counts.push(n); pos += 16+size*n;
-    if (pos>end || n>2000000) return;
+    if (pos>end || n>50000000) return;
   }
   const [strips,vertices,normals,,extras] = counts;
   if (!strips || strips !== extras || (normals && normals !== vertices)) return;
@@ -143,14 +154,14 @@ function mesh(bytes,start,end,count) {
     if (bytes[i]!==4 || word(v,i)!==4) continue;
     const t = table(v,i,end);
     if (!t) continue;
-    check(tables.length < 250000);
+    check(tables.length < 10000000);
     tables.push(t);
     vertices += t.vertices;
     indices += 3*(t.vertices-2*t.strips);
     i = t.end-1;
   }
   if (!indices || (count && tables.length !== count)) return;
-  check(indices <= 24000000);
+  check(indices <= 300000000);
   const points = new Float32Array(vertices*3), faces = new Uint32Array(indices);
   let vertex=0, at=0;
   for (const t of tables) {
@@ -215,9 +226,9 @@ function displayLists(bytes,parts) {
 }
 // Newer files have a component directory. Resolve aliases by the saved 64-bit
 // identity, then scan each named chunk once for (index,identity) records.
-async function chunks(read, dir, parts) {
+async function chunks(read, dir, parts, progress) {
   const v = view(dir), count = word(v,8);
-  check(word(v,0)===2 && count<=20000);
+  check(word(v,0)===2 && count<=1000000);
   const names = new Map(), ids = new Map(), groups = new Map();
   let seq, pos=12;
   for (let i=0; i<count; i++) {
@@ -238,7 +249,9 @@ async function chunks(read, dir, parts) {
       groups.get(entry.chunk).set(entry.index,entry);
     }
   }
+  let done = 0;
   for (const [name,group] of groups) {
+    progress?.(done++ / groups.size);
     const b = await read("FaceTessellations/"+name);
     if (!b) continue;
     const data=view(b), records=[];
@@ -248,11 +261,11 @@ async function chunks(read, dir, parts) {
       if (e.seen) e.duplicate=true;
       e.seen=true;
       records.push({ entry:e, start:i, count:word(data,i+12) });
-      check(records.length<=40000);
+      check(records.length<=1000000);
       i+=15;
     }
     records.forEach(({entry,start,count},i) => {
-      if (!entry.duplicate && count && count<=250000)
+      if (!entry.duplicate && count && count<=10000000)
         entry.geometry = mesh(b,start+16,records[i+1]?.start ?? b.length,count);
     });
   }
@@ -334,9 +347,9 @@ export async function readSolidWorks(bytes,ext,options = {}) {
       const geometry = await partGraphics(read);
       if (geometry) return { parts:[{geometry,number:1,matrix:identity}], missing:0, unresolved:[], resolved:0 };
     } else {
-      const tree = instances(await read("swXmlContents/COMPINSTANCETREE",16<<20));
-      const dir = await read("FaceTessellations/Directory",16<<20);
-      if (dir) await chunks(read,dir,tree.parts);
+      const tree = instances(await read("swXmlContents/COMPINSTANCETREE",256<<20));
+      const dir = await read("FaceTessellations/Directory",256<<20);
+      if (dir) await chunks(read,dir,tree.parts,options.progress);
       else {
         const list = await read("Contents/DisplayLists");
         if (list) displayLists(list,tree.parts);
@@ -354,7 +367,7 @@ export async function readSolidWorks(bytes,ext,options = {}) {
       for (const p of tree.parts) if (!p.geometry && unresolved.length < listed)
         unresolved.push({ name:p.path.slice(0,300), file:p.file, configuration:p.configuration, reason:p.reason ?? "noGraphics" });
       if (parts.length) return { parts, missing:tree.missing+tree.parts.length-parts.length, unresolved, resolved,
-        configuration:tree.configuration, archive };
+        configuration:tree.configuration, archive, structure:tree.structure };
     }
   } catch (error) {
     // A bad or unsupported geometry record need not invalidate the separate saved picture.

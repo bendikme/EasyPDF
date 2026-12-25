@@ -5,7 +5,11 @@ notes of its GitHub release, so every version tagged needs one here.
 
 ## Unreleased
 
-- Right-click a part of a 3D model to hide it, or to make it see-through or solid. The part is marked while the menu is open. Show everything again puts it all back.
+- Measure in 3D models: press M and click two points for a distance, three for an angle, or one round edge for its diameter. The pointer holds on to corners, the middle of edges, centres, edges and faces. Measurements stay until you click their ×.
+- The model's structure is shown beside it, with a search. Point at or select a part in the structure or in the model and it lights up in both. Double-click zooms to it.
+- Right-click a part, or a whole branch, to hide it, make it see-through or solid, or zoom to it. Show everything again puts it all back.
+- SolidWorks assemblies with parts saved inside them, or with components deleted since, open in 3D instead of as a picture. Large ones do too: a line of 2,700 parts and 8 million triangles opens in ten seconds, with a bar that shows how far it has come.
+- SolidWorks models have smooth round surfaces and clean edges.
 
 ## 1.9.0 - 2026-12-25
 

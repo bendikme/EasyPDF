@@ -28,8 +28,9 @@ internal sealed class ModelWindow : Window
     {
         FilePath = path;
         Title = Path.GetFileName(path) + " — EasyPDF";
-        Width = 1080;
-        Height = 760;
+        // Room for the model beside its structure, where the screen has it.
+        Width = Math.Min(1360, SystemParameters.WorkArea.Width * 0.9);
+        Height = Math.Min(860, SystemParameters.WorkArea.Height * 0.9);
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         if (App.QuietWindows)
         {
@@ -81,6 +82,7 @@ internal sealed class ModelWindow : Window
             if (e.Source != Page || e.TryGetWebMessageAsString() != "ready") return;
             var browser = _view.CoreWebView2;
             browser.WebMessageReceived -= SendModel;
+            browser.WebMessageReceived += ShowProgress;
             if (Path.GetExtension(FilePath).Equals(".sldasm", StringComparison.OrdinalIgnoreCase))
                 browser.WebMessageReceived += SendArchive;
             var start = new
@@ -99,7 +101,24 @@ internal sealed class ModelWindow : Window
                 },
                 projections = new { title = Strings.Model_Projection, perspective = Strings.Model_Perspective, orthographic = Strings.Model_Orthographic },
                 shadows = Strings.Model_Shadows,
-                parts = new { clear = Strings.Model_PartClear, solid = Strings.Model_PartSolid, hidden = Strings.Model_PartHide, all = Strings.Model_PartsShowAll },
+                parts = new { clear = Strings.Model_PartClear, solid = Strings.Model_PartSolid, hidden = Strings.Model_PartHide, zoom = Strings.Model_PartZoom, all = Strings.Model_PartsShowAll },
+                tree = new { title = Strings.Model_Structure, search = Strings.Model_Search, nothing = Strings.Model_NoMatch, hide = Strings.Model_PartHide, show = Strings.Model_PartShow },
+                measure = new
+                {
+                    title = Strings.Model_Measure, remove = Strings.Model_MeasureRemove, clear = Strings.Model_MeasureClear, close = Strings.Model_MeasureClose,
+                    modes = new { title = Strings.Model_Measure, distance = Strings.Model_Distance, angle = Strings.Model_Angle, diameter = Strings.Model_Diameter },
+                    snaps = new
+                    {
+                        title = Strings.Model_Snap, auto = Strings.Model_SnapAuto, corner = Strings.Model_SnapCorner, middle = Strings.Model_SnapMiddle,
+                        centre = Strings.Model_SnapCentre, edge = Strings.Model_SnapEdge, face = Strings.Model_SnapFace,
+                    },
+                    steps = new
+                    {
+                        distance = new[] { Strings.Model_ClickFirst, Strings.Model_ClickNext },
+                        angle = new[] { Strings.Model_ClickCorner, Strings.Model_ClickSide, Strings.Model_ClickOther },
+                        diameter = new[] { Strings.Model_ClickRound },
+                    },
+                },
             };
             if (ModelReader.Reads(FilePath))
             {
@@ -127,17 +146,22 @@ internal sealed class ModelWindow : Window
                     TaskbarItemInfo.ProgressValue = message.Percent / 100.0;
                     Tell(new { kind = "progress", percent = message.Percent });
                     break;
-                case ModelReader.Kind.Triangles or ModelReader.Kind.Lines:
+                case ModelReader.Kind.Triangles or ModelReader.Kind.Lines or ModelReader.Kind.Structure:
                     var browser = _view.CoreWebView2;
                     using (var buffer = browser.Environment.CreateSharedBuffer((ulong)message.Data.Length))
                     {
                         using (var output = buffer.OpenStream()) output.Write(message.Data.Span);
-                        browser.PostSharedBufferToScript(buffer, CoreWebView2SharedBufferAccess.ReadOnly, message.Kind == ModelReader.Kind.Lines ? """{"kind":"lines"}""" : """{"kind":"triangles"}""");
+                        browser.PostSharedBufferToScript(buffer, CoreWebView2SharedBufferAccess.ReadOnly, message.Kind switch
+                        {
+                            ModelReader.Kind.Lines => """{"kind":"lines"}""",
+                            ModelReader.Kind.Structure => """{"kind":"structure"}""",
+                            _ => """{"kind":"triangles"}""",
+                        });
                     }
                     batches++;
                     break;
                 case ModelReader.Kind.Done:
-                    Tell(new { kind = "done", batches, unread = message.Unread, leftOut = message.LeftOut });
+                    Tell(new { kind = "done", batches, unread = message.Unread, leftOut = message.LeftOut, unit = message.Unit });
                     return;
                 case ModelReader.Kind.Failed:
                     Tell(new
@@ -153,6 +177,14 @@ internal sealed class ModelWindow : Window
                     return;
             }
         }
+    }
+
+    /// <summary>What the page reads itself, it also says how far it has come with.</summary>
+    private void ShowProgress(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
+    {
+        if (e.Source != Page || e.TryGetWebMessageAsString()?.Split(' ') is not ["progress", var text] || !int.TryParse(text, out var percent)) return;
+        TaskbarItemInfo.ProgressState = percent < 100 ? TaskbarItemProgressState.Normal : TaskbarItemProgressState.None;
+        TaskbarItemInfo.ProgressValue = percent / 100.0;
     }
 
     private void Tell(object message) => _view.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(message));

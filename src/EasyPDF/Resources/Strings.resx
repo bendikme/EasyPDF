@@ -499,6 +499,81 @@ The details are in {1}.</value>
   <data name="Model_PartsShowAll" xml:space="preserve">
     <value>Show everything again</value>
   </data>
+  <data name="Model_PartZoom" xml:space="preserve">
+    <value>Zoom to</value>
+  </data>
+  <data name="Model_PartShow" xml:space="preserve">
+    <value>Show</value>
+  </data>
+  <data name="Model_Structure" xml:space="preserve">
+    <value>Structure</value>
+  </data>
+  <data name="Model_Search" xml:space="preserve">
+    <value>Search</value>
+  </data>
+  <data name="Model_NoMatch" xml:space="preserve">
+    <value>No matches</value>
+  </data>
+  <data name="Model_Measure" xml:space="preserve">
+    <value>Measure</value>
+  </data>
+  <data name="Model_MeasureRemove" xml:space="preserve">
+    <value>Remove</value>
+  </data>
+  <data name="Model_MeasureClear" xml:space="preserve">
+    <value>Remove all</value>
+  </data>
+  <data name="Model_MeasureClose" xml:space="preserve">
+    <value>Stop measuring (Esc)</value>
+  </data>
+  <data name="Model_Distance" xml:space="preserve">
+    <value>Distance</value>
+  </data>
+  <data name="Model_Angle" xml:space="preserve">
+    <value>Angle</value>
+  </data>
+  <data name="Model_Diameter" xml:space="preserve">
+    <value>Diameter</value>
+  </data>
+  <data name="Model_Snap" xml:space="preserve">
+    <value>Snap to</value>
+  </data>
+  <data name="Model_SnapAuto" xml:space="preserve">
+    <value>Automatic</value>
+  </data>
+  <data name="Model_SnapCorner" xml:space="preserve">
+    <value>Corner</value>
+  </data>
+  <data name="Model_SnapMiddle" xml:space="preserve">
+    <value>Middle of edge</value>
+  </data>
+  <data name="Model_SnapCentre" xml:space="preserve">
+    <value>Centre</value>
+  </data>
+  <data name="Model_SnapEdge" xml:space="preserve">
+    <value>Edge</value>
+  </data>
+  <data name="Model_SnapFace" xml:space="preserve">
+    <value>Middle of face</value>
+  </data>
+  <data name="Model_ClickFirst" xml:space="preserve">
+    <value>Click the first point</value>
+  </data>
+  <data name="Model_ClickNext" xml:space="preserve">
+    <value>Click the second point</value>
+  </data>
+  <data name="Model_ClickCorner" xml:space="preserve">
+    <value>Click the corner</value>
+  </data>
+  <data name="Model_ClickSide" xml:space="preserve">
+    <value>Click the first side</value>
+  </data>
+  <data name="Model_ClickOther" xml:space="preserve">
+    <value>Click the second side</value>
+  </data>
+  <data name="Model_ClickRound" xml:space="preserve">
+    <value>Click a round edge</value>
+  </data>
   <data name="Model_Hint" xml:space="preserve">
     <value>Drag to turn, right-drag to move, wheel to zoom</value>
   </data>

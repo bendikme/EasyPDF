@@ -16,6 +16,7 @@ internal static class ReaderChecks
     [
         ("A STEP file is read with its parts placed and in their colours, and says how far it has come", StepRead),
         ("IGES and BREP files are read too, and any name a file can have", OtherFormats),
+        ("A model's structure has its assemblies and parts by name, and says how large a unit is", Structures),
         ("An IFC file is read with its shapes placed, their normals outwards and their edges", IfcRead),
         ("What a STEP or IFC file says can be seen through can, and is kept apart from the rest", SeeThrough),
         ("An assembly's parts are found in the files beside it, never where a path in it points", PartsBeside),
@@ -24,7 +25,7 @@ internal static class ReaderChecks
     ];
 
     private sealed record Read(ModelReader.Kind End, ModelReader.Failure Reason, int Unread, int LeftOut,
-        Dictionary<int, int> Colors, float[] Size, List<int> Progress, int Edges, Dictionary<int, int> Clear, HashSet<int> Parts)
+        Dictionary<int, int> Colors, float[] Size, List<int> Progress, int Edges, Dictionary<int, int> Clear, HashSet<int> Parts, string Structure, int Unit)
     {
         public int Triangles => Colors.Values.Sum();
     }
@@ -35,6 +36,7 @@ internal static class ReaderChecks
         var colors = new Dictionary<int, int>();
         var clear = new Dictionary<int, int>();
         var parts = new HashSet<int>();
+        var structure = string.Empty;
         var progress = new List<int>();
         var edges = 0;
         float[] low = [float.MaxValue, float.MaxValue, float.MaxValue], high = [float.MinValue, float.MinValue, float.MinValue];
@@ -52,10 +54,13 @@ internal static class ReaderChecks
                 case ModelReader.Kind.Lines:
                     edges += Edges(message.Data.Span, parts);
                     break;
+                case ModelReader.Kind.Structure:
+                    structure = Encoding.UTF8.GetString(message.Data.Span);
+                    break;
                 case ModelReader.Kind.Failed:
-                    return new Read(message.Kind, message.Reason, 0, 0, colors, [], progress, edges, clear, parts);
+                    return new Read(message.Kind, message.Reason, 0, 0, colors, [], progress, edges, clear, parts, structure, 0);
                 default:
-                    return new Read(message.Kind, default, message.Unread, message.LeftOut, colors, [.. high.Zip(low, (h, l) => h - l)], progress, edges, clear, parts);
+                    return new Read(message.Kind, default, message.Unread, message.LeftOut, colors, [.. high.Zip(low, (h, l) => h - l)], progress, edges, clear, parts, structure, message.Unit);
             }
         }
     }), 30000);
@@ -160,6 +165,25 @@ internal static class ReaderChecks
         Equal(read.Edges, 66, "its edges");
         Check(read.Size.All(s => s > 0.5), $"its size: {string.Join(" x ", read.Size)}");
         Check(read.Progress.SequenceEqual(read.Progress.Distinct().Order()), "progress only goes up");
+    }
+
+    private static void Structures()
+    {
+        var step = Model(Fixture("model.step"));
+        Equal(step.Structure, """{"names":["assembly","box","box","cylinder"],"parents":[-1,0,0,0],"parts":[-1,0,1,2]}""", "a STEP assembly");
+        Equal(step.Unit, 1, "millimetres");
+        // The site and the building have no shape of their own. Letters outside ASCII are written as codes in IFC.
+        var path = Path.Combine(Temp, "names.ifc");
+        File.WriteAllText(path, File.ReadAllText(Fixture("plant.ifc")).Replace("'Roller'", @"'R\X2\00F8\X0\r "" & \X2\90E8\X0\'"));
+        var ifc = Model(path);
+        Equal(ifc.Unit, 1000, "metres");
+        using var json = System.Text.Json.JsonDocument.Parse(ifc.Structure);
+        var names = json.RootElement.GetProperty("names").EnumerateArray().Select(n => n.GetString()).ToList();
+        var parents = json.RootElement.GetProperty("parents").EnumerateArray().Select(n => n.GetInt32()).ToList();
+        Equal(string.Join("/", names.Take(4)), "Fixture project/Fixture site/Fixture plant/Conveyor A:1", "from the project down");
+        Check(names.Contains("Rør \" & 部"), $"a name with letters and marks: {string.Join(" ", names)}");
+        Check(parents.Select((parent, i) => parent < i).All(before => before), "what holds something comes before it");
+        Check(json.RootElement.GetProperty("parts").EnumerateArray().Select(n => n.GetInt32()).Where(n => n >= 0).ToHashSet().SetEquals(ifc.Parts), "every part that is drawn, and no others");
     }
 
     private static void SeeThrough()

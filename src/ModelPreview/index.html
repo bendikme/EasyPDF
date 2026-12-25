@@ -7,16 +7,17 @@
   :root {
     color-scheme: light dark; font: 14px "Segoe UI", sans-serif;
     --line: light-dark(#c9d1db,#3c4757); --bar: light-dark(#fff,#141b25); --hover: light-dark(#eef2f6,#222c3a);
-    --accent: light-dark(#17834a,#3fbf7a); --chosen: light-dark(#e1f3e9,#1d3a2b);
+    --accent: light-dark(#17834a,#3fbf7a); --chosen: light-dark(#e1f3e9,#1d3a2b); --faint: light-dark(#5b6675,#93a0b2);
   }
-  body { margin: 0; height: 100vh; display: grid; grid-template-rows: minmax(0, 1fr) auto; overflow: hidden }
-  canvas { grid-area: 1 / 1; width: 100%; height: 100%; background: light-dark(#edf1f6,#19212d); touch-action: none }
+  body { margin: 0; height: 100vh; display: grid; grid-template: minmax(0, 1fr) auto / auto minmax(0, 1fr); overflow: hidden }
+  #scene { grid-area: 1 / 2; position: relative; display: grid; overflow: hidden; background: light-dark(#edf1f6,#19212d) }
+  canvas { grid-area: 1 / 1; width: 100%; height: 100%; touch-action: none; min-width: 0; min-height: 0 }
   #loading { grid-area: 1 / 1; place-self: center; width: min(320px, 80vw); text-align: center }
   #loading p { margin: 12px 0 0; font-variant-numeric: tabular-nums }
   progress { width: 100%; height: 8px; accent-color: var(--accent) }
-  footer { grid-row: 2; min-height: 32px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; background: var(--bar) }
-  [role=status] { flex: 1 1 240px; text-wrap: balance }
-  #tools { display: flex; flex-wrap: wrap; gap: 8px }
+  footer { grid-area: 2 / 1 / 3 / 3; min-height: 32px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; background: var(--bar); border-top: 1px solid var(--line) }
+  [role=status] { flex: 1 1 200px; text-wrap: balance }
+  #tools, .strip { display: flex; flex-wrap: wrap; gap: 8px }
   [hidden] { display: none !important }
   button, select { box-sizing: border-box; height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--bar); color: inherit; font: inherit }
   button:hover:enabled, select:hover, option:hover, option:focus-visible { background: var(--hover) }
@@ -26,23 +27,89 @@
   svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.1; stroke-linejoin: round }
   svg .face { fill: light-dark(#9fb6cf,#5f7c9c) }
   svg .side { fill: light-dark(#7793b1,#46607e) }
-  svg .far { stroke-opacity: .45 }
-  #part { position: fixed; margin: 0; padding: 4px; min-width: 180px; border: 1px solid var(--line); border-radius: 8px; background: var(--bar); color: inherit; box-shadow: 0 6px 20px #0003 }
-  #part button { display: block; width: 100%; border-color: transparent; border-radius: 5px; background: none; text-align: left }
-  #part button:hover, #part button:focus-visible { background: var(--hover) }
   select, ::picker(select) { appearance: base-select }
-  select, option, selectedcontent, #shadows { display: inline-flex; align-items: center; gap: 8px }
+  select, option, selectedcontent, .icon { display: inline-flex; align-items: center; gap: 8px }
   select::picker-icon { font-size: 9px; opacity: .7 }
-  ::picker(select) { margin: 4px 0; padding: 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--bar); color: inherit; box-shadow: 0 6px 20px #0003 }
+  ::picker(select), #part { margin: 4px 0; padding: 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--bar); color: inherit; box-shadow: 0 6px 20px #0003 }
   option { display: flex; padding: 6px 12px 6px 8px; border: 1px solid transparent; border-radius: 5px }
   option::checkmark { display: none }
+
+  #part { position: fixed; margin: 0; min-width: 190px }
+  #part strong { display: block; max-width: 280px; padding: 6px 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  #part button { display: block; width: 100%; border-color: transparent; border-radius: 5px; background: none; text-align: left }
+  #part button:hover, #part button:focus-visible { background: var(--hover) }
+
+  #tree { grid-area: 1 / 1; position: relative; box-sizing: border-box; width: 280px; min-width: 160px; max-width: 60vw; display: flex; flex-direction: column; background: var(--bar); border-right: 1px solid var(--line) }
+  #tree input { box-sizing: border-box; margin: 8px; height: 30px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: none; color: inherit; font: inherit }
+  #tree p { margin: 4px 14px; color: var(--faint); order: 1 }
+  #tree .rows { flex: 1; min-height: 0; overflow: auto; outline-offset: -2px; order: 2 }
+  #tree .all { position: relative; overflow: hidden }
+  #tree .row { position: absolute; inset: 0 0 auto; box-sizing: border-box; height: 26px; display: flex; align-items: center; padding-right: 4px; cursor: default; user-select: none; contain: strict }
+  #tree .row > span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: pre }
+  #tree i { flex: none; width: 18px; height: 26px; display: grid; place-items: center }
+  #tree i.open::before, #tree i.shut::before { content: ""; width: 5px; height: 5px; border: solid var(--faint); border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg) }
+  #tree i.open::before { transform: rotate(45deg) translate(-1px, -1px) }
+  #tree .row button { height: 22px; padding: 0 4px; border: 0; background: none; color: var(--faint); visibility: hidden }
+  #tree .off { display: none }
+  #tree .row.off { display: flex; color: var(--faint) }
+  #tree .row.off .off { display: inline }
+  #tree .row.over button, #tree .row.off button, #tree .row.partly button { visibility: visible }
+  #tree .row.partly button { opacity: .5 }
+  #tree .row.over { background: var(--hover) }
+  #tree .row.inside { background: color-mix(in srgb, var(--chosen) 55%, transparent) }
+  #tree .row.selected { background: var(--chosen); box-shadow: inset 2px 0 var(--accent) }
+  #grip { position: absolute; inset: 0 -4px 0 auto; width: 8px; cursor: col-resize; z-index: 1 }
+
+  #measuring { position: absolute; z-index: 2; top: 10px; left: 50%; transform: translateX(-50%); align-items: center; padding: 6px 6px 6px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--bar); box-shadow: 0 4px 14px #0002; flex-wrap: nowrap; white-space: nowrap }
+  #measuring span[role=status] { flex: none; min-width: 150px }
+  .measure { position: absolute; inset: 0; overflow: hidden; pointer-events: none }
+  .measure > svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke-linecap: round }
+  .measure path { vector-effect: non-scaling-stroke }
+  .under { stroke: light-dark(#fff,#0b1017); stroke-width: 4.5; opacity: .75 }
+  .kept, .coming { stroke: light-dark(#0b62c4,#6fb1ff); stroke-width: 1.8 }
+  .coming { stroke-dasharray: 5 4 }
+  .held { stroke: light-dark(#0c9b4c,#3fe07f); stroke-width: 3 }
+  .held.faint { stroke-width: 2; opacity: .55 }
+  .glyph { stroke: light-dark(#0a7d3e,#3fe07f); stroke-width: 2; paint-order: stroke; fill: light-dark(#ffffffb0,#0b1017b0) }
+  .glyph.free { stroke: light-dark(#0b62c4,#6fb1ff) }
+  .point { fill: light-dark(#0b62c4,#6fb1ff); stroke: light-dark(#fff,#0b1017); stroke-width: 1.5 }
+  .measure-label { position: absolute; left: 0; top: 0; display: grid; grid-template-columns: auto auto; gap: 1px 6px; align-items: center; padding: 3px 5px 4px 9px; border: 1px solid light-dark(#0b62c4,#6fb1ff); border-radius: 6px; background: var(--bar); font-variant-numeric: tabular-nums; white-space: nowrap; box-shadow: 0 2px 8px #0002 }
+  .measure-label.hint { border-style: dashed; padding-right: 9px }
+  .measure-label > span { grid-row: 2; grid-column: 1 / 3; display: flex; gap: 10px; color: var(--faint); font-size: 12px }
+  .measure-label button { pointer-events: auto; grid-row: 1; grid-column: 2; justify-self: end; height: 20px; width: 20px; padding: 0; border: 0; background: none; color: var(--faint); font-size: 17px; line-height: 1 }
+  .measure-label button:hover { color: inherit }
 </style>
-<canvas></canvas>
-<div id="loading" hidden><progress max="100"></progress><p></p></div>
+<nav id="tree" hidden></nav>
+<main id="scene">
+  <canvas></canvas>
+  <div id="loading" hidden><progress max="100"></progress><p></p></div>
+  <div id="measuring" class="strip" hidden>
+    <span role="status"></span>
+    <select id="mode">
+      <button><selectedcontent></selectedcontent></button>
+      <option value="distance"><svg viewBox="0 0 18 18"><path d="M2 9h14M5 6L2 9l3 3M13 6l3 3-3 3"/></svg><span></span></option>
+      <option value="angle"><svg viewBox="0 0 18 18"><path d="M14 3L3 15h13M9.5 15a6 6 0 0 0-2.4-4.6"/></svg><span></span></option>
+      <option value="diameter"><svg viewBox="0 0 18 18"><circle cx="9" cy="9" r="6"/><path d="M3 15L15 3"/></svg><span></span></option>
+    </select>
+    <select id="snap">
+      <button><selectedcontent></selectedcontent></button>
+      <option value="auto"><svg viewBox="0 0 18 18"><path d="M9 2v4M9 12v4M2 9h4M12 9h4"/><circle cx="9" cy="9" r="3"/></svg><span></span></option>
+      <option value="corner"><svg viewBox="0 0 18 18"><path d="M4 16V4h12"/><path class="face" d="M2 2h4v4H2z"/></svg><span></span></option>
+      <option value="middle"><svg viewBox="0 0 18 18"><path d="M2 11h14"/><path class="face" d="M9 6l3 5H6z"/></svg><span></span></option>
+      <option value="centre"><svg viewBox="0 0 18 18"><circle cx="9" cy="9" r="7"/><path d="M6 9h6M9 6v6"/></svg><span></span></option>
+      <option value="edge"><svg viewBox="0 0 18 18"><path d="M2 14L16 4M6.500 7.500l4 4M10.500 7l-4 5"/></svg><span></span></option>
+      <option value="face"><svg viewBox="0 0 18 18"><path class="face" d="M3 3h12v12H3z"/><path d="M6.500 9h5M9 6.500v5"/></svg><span></span></option>
+    </select>
+    <button id="clear"></button>
+    <button id="leave">×</button>
+  </div>
+</main>
 <footer>
   <span role="status"></span>
   <button id="pack-and-go" hidden></button>
   <div id="tools" hidden>
+    <button id="structure" class="icon" aria-pressed="false"><svg viewBox="0 0 18 18"><path d="M3 2.500h5v3H3zM9 8h6v3H9zM9 13h6v3H9zM5 5.500V14.500h4M5 9.500h4"/></svg><span></span></button>
+    <button id="measure" class="icon" aria-pressed="false"><svg viewBox="0 0 18 18"><path d="M1.500 12L12 1.500 16.500 6 6 16.500zM5 8.500l1.500 1.500M7.500 6l2.200 2.200M10 3.500L11.500 5"/></svg><span></span></button>
     <select id="representation">
       <button><selectedcontent></selectedcontent></button>
       <option value="surface"><svg viewBox="0 0 18 18"><path class="face" stroke="none" d="M2 6h9v10H2zM2 6l4-4h10l-5 4z"/><path class="side" stroke="none" d="M11 6l5-4v9l-5 5z"/></svg><span></span></option>
@@ -53,17 +120,19 @@
     </select>
     <select id="projection">
       <button><selectedcontent></selectedcontent></button>
-      <option value="perspective"><svg viewBox="0 0 18 18"><path d="M2 3v12l14-3V6zM2 9h14M8 4.3v9.4"/></svg><span></span></option>
+      <option value="perspective"><svg viewBox="0 0 18 18"><path d="M2 3v12l14-3V6zM2 9h14M8 4.300v9.400"/></svg><span></span></option>
       <option value="orthographic"><svg viewBox="0 0 18 18"><path d="M2 3h14v12H2zM2 9h14M9 3v12"/></svg><span></span></option>
     </select>
-    <button id="shadows" aria-pressed="true"><svg viewBox="0 0 18 18"><ellipse cx="10.5" cy="14.5" rx="6.5" ry="2" fill="currentColor" stroke="none" opacity=".35"/><circle class="face" cx="8" cy="8" r="5.5"/></svg><span></span></button>
+    <button id="shadows" class="icon" aria-pressed="true"><svg viewBox="0 0 18 18"><ellipse cx="10.500" cy="14.500" rx="6.500" ry="2" fill="currentColor" stroke="none" opacity=".35"/><circle class="face" cx="8" cy="8" r="5.500"/></svg><span></span></button>
     <button id="home"></button>
   </div>
 </footer>
 <div id="part" role="menu" popover>
+  <strong></strong>
   <button role="menuitem" value="clear"></button>
   <button role="menuitem" value="solid"></button>
   <button role="menuitem" value="hidden"></button>
+  <button role="menuitem" value="zoom"></button>
   <button role="menuitem" value="all"></button>
 </div>
 <script type="module" src="./desktop.js"></script>

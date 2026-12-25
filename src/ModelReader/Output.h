@@ -15,7 +15,7 @@
 #include <string>
 #include <vector>
 
-constexpr uint32_t Progress = 1, Triangles = 2, Done = 3, Failed = 4, Lines = 5;
+constexpr uint32_t Progress = 1, Triangles = 2, Done = 3, Failed = 4, Lines = 5, Structure = 6;
 constexpr uint32_t NotReadable = 1, NothingToDraw = 2, OutOfMemory = 3;
 
 // About 30 bytes each, in the graphics card's memory and once more in the viewer's.
@@ -30,7 +30,8 @@ struct Piece
 /// Takes standard output for the messages alone: what a library prints goes to the log. False when it cannot.
 bool OpenOutput();
 void Send(uint32_t kind, std::initializer_list<Piece> pieces);
-void SendDone(uint32_t triangles, size_t placed, uint32_t unread, uint32_t leftOut);
+/// unit: how many millimetres one of the points' is.
+void SendDone(uint32_t triangles, size_t placed, uint32_t unread, uint32_t leftOut, uint32_t unit);
 [[noreturn]] void Fail(uint32_t reason);
 
 /// How far it has come, from 0 to 1. Never goes back.
@@ -82,6 +83,28 @@ uint8_t Solidity(double alpha);
 struct Point
 {
     double x, y, z;
+};
+
+/// What the model is made of, as the file has it: assemblies in assemblies, down to the parts.
+class Tree
+{
+public:
+    static constexpr int32_t None = -1;
+
+    /// Something in `parent`, which was added before it. A part has the number its triangles are sent with.
+    int32_t Add(std::string name, int32_t parent, int32_t part = None);
+
+    /// Sends all that has something drawn in it. What is not drawn itself, a building or a frame's place,
+    /// is no part then.
+    void Send(const std::function<bool(int32_t)>& drawn) const;
+
+private:
+    struct Node
+    {
+        std::string name;
+        int32_t parent, part;
+    };
+    std::vector<Node> _nodes;
 };
 
 /// Gathers what is drawn into messages large enough to be worth sending. Everything is Y up. What can
